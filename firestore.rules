@@ -1,0 +1,19 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null && 
+        (request.auth.token.email == 'arias.francisco.cv@gmail.com' || 
+         request.auth.token.email == 'aenriquezcampod@gmail.com');
+    }
+
+    match /configuracion/{document} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /solicitudes/{document} {
+      allow read, write: if true;
+    }
+  }
+}
