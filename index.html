@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>FMS Automotive Solutions</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: '#FF6600',
+            dark: '#111111',
+            light: '#F5F5F7'
+          }
+        }
+      }
+    }
+  </script>
+  <!-- FontAwesome for icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- html2canvas for generating PNG ticket -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <style>
+    body {
+      background-color: #F5F5F7;
+      color: #111111;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    @keyframes spin3Times {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(1080deg); }
+    }
+    .animate-spin-3 {
+      animation: spin3Times 1.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    }
+    @keyframes checkPop {
+      0% { transform: scale(0); opacity: 0; }
+      70% { transform: scale(1.2); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-check {
+      animation: checkPop 0.5s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between max-w-md mx-auto bg-light shadow-2xl relative overflow-x-hidden">
+
+  <!-- Header -->
+  <header class="bg-dark text-white px-4 py-3 flex items-center justify-between sticky top-0 z-50 shadow-md">
+    <div class="flex items-center space-x-2">
+      <div class="bg-brand text-white p-2 rounded-lg font-bold text-lg flex items-center justify-center w-10 h-10">
+        <i class="fa-solid fa-wrench"></i>
+      </div>
+      <div>
+        <h1 class="font-extrabold tracking-wide text-base leading-tight">FMS AUTOMOTIVE</h1>
+        <p class="text-xs text-gray-400">Solutions & Diagnostics</p>
+      </div>
+    </div>
+    <div id="header-user-info" class="text-xs text-right text-gray-300 hidden">
+      <span id="hdr-name" class="font-semibold block text-white"></span>
+      <button onclick="editClientInfo()" class="text-brand hover:underline">Editar</button>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main id="app-container" class="flex-1 p-4 pb-20">
+    <!-- Dynamic views injected via JS -->
+  </main>
+
+  <!-- Hidden Ticket Template for html2canvas -->
+  <div id="ticket-template" class="fixed -left-[9999px] top-0 w-[400px] bg-white text-gray-900 p-6 rounded-none shadow-xl border border-gray-200">
+    <div class="bg-brand text-white p-4 text-center rounded-t-lg mb-4">
+      <h2 class="text-xl font-black tracking-wider">FMS AUTOMOTIVE SOLUTIONS</h2>
+      <p class="text-xs uppercase opacity-90" id="ticket-type-title">Ficha de Solicitud</p>
+    </div>
+    <div class="space-y-3 text-sm">
+      <div class="flex justify-between border-b pb-2">
+        <span class="font-bold text-gray-600">Folio:</span>
+        <span id="tkt-folio" class="font-mono font-bold text-brand"></span>
+      </div>
+      <div class="flex justify-between border-b pb-2">
+        <span class="font-bold text-gray-600">Fecha y Hora:</span>
+        <span id="tkt-date"></span>
+      </div>
+      <div class="border-b pb-2">
+        <span class="font-bold text-gray-600 block mb-1">Cliente:</span>
+        <span id="tkt-client" class="block font-medium"></span>
+        <span id="tkt-phone" class="block text-xs text-gray-500"></span>
+      </div>
+      <div class="border-b pb-2">
+        <span class="font-bold text-gray-600 block mb-1">Vehículo:</span>
+        <span id="tkt-vehicle" class="block font-medium"></span>
+      </div>
+      <div class="pb-2">
+        <span class="font-bold text-gray-600 block mb-1">Detalles de la Solicitud:</span>
+        <div id="tkt-details-content" class="bg-gray-50 p-3 rounded text-xs space-y-1"></div>
+      </div>
+      <div id="tkt-photos-section" class="hidden pt-2">
+        <span class="font-bold text-gray-600 block mb-1">Evidencia Fotográfica:</span>
+        <div id="tkt-photos-grid" class="grid grid-cols-3 gap-2"></div>
+      </div>
+    </div>
+    <div class="mt-6 pt-4 border-t text-center text-xs text-gray-400">
+      <p>https://fms-automotive.app</p>
+      <p>Servicio Profesional Automotriz</p>
+    </div>
+  </div>
+
+  <!-- Footer / Branding -->
+  <footer class="bg-white border-t py-2 px-4 text-center text-xs text-gray-500">
+    &copy; 2027 FMS Automotive Solutions. Todos los derechos reservados.
+  </footer>
+
+  <!-- JavaScript Logic -->
+  <script>
+    // --- State & Constants ---
+    const TALLER_WHATSAPP_DEFAULT = "524420000000";
+    let TALLER_WHATSAPP = TALLER_WHATSAPP_DEFAULT;
+
+    // Data structures for hierarchical vehicle form
+    const VEHICLE_DATA = {
+      "Auto/Sedán": {
+        "Nissan": { "Versa (Gasolina)": [1995, 2027], "Sentra (Gasolina)": [1995, 2027], "Altima (Gasolina)": [1995, 2027], "Otro (Gasolina/Híbrido)": [1995, 2027] },
+        "Chevrolet": { "Aveo (Gasolina)": [2008, 2027], "Onix (Gasolina/Turbo)": [2019, 2027], "Cavalier (Gasolina)": [1995, 2027], "Otro (Gasolina)": [1995, 2027] },
+        "Volkswagen": { "Jetta (Gasolina/Turbo)": [1995, 2027], "Vento (Gasolina)": [2013, 2027], "Polo (Gasolina)": [2002, 2027], "Otro (Gasolina/Diésel)": [1995, 2027] },
+        "Toyota": { "Corolla (Gasolina/Híbrido)": [1995, 2027], "Camry (Gasolina/Híbrido)": [1995, 2027], "Prius (Híbrido)": [2010, 2027], "Otro": [1995, 2027] },
+        "Kia": { "Rio (Gasolina)": [2016, 2027], "Forte (Gasolina)": [2010, 2027], "K3 (Gasolina)": [2023, 2027], "Otro": [1995, 2027] },
+        "Otro": { "Otro Modelo (Gasolina/Diésel/Eléctrico)": [1995, 2027] }
+      },
+      "SUV": {
+        "Nissan": { "X-Trail (Gasolina)": [2001, 2027], "Kicks (Gasolina)": [2016, 2027], "Pathfinder (Gasolina)": [1995, 2027], "Otro": [1995, 2027] },
+        "Toyota": { "RAV4 (Gasolina/Híbrido)": [1996, 2027], "Highlander (Gasolina/Híbrido)": [2001, 2027], "Corolla Cross (Gasolina/Híbrido)": [2021, 2027], "Otro": [1995, 2027] },
+        "Honda": { "CR-V (Gasolina/Turbo)": [1997, 2027], "HR-V (Gasolina)": [2015, 2027], "Pilot (Gasolina)": [2003, 2027], "Otro": [1995, 2027] },
+        "Jeep": { "Grand Cherokee (Gasolina/Diésel)": [1995, 2027], "Wrangler (Gasolina)": [1995, 2027], "Compass (Gasolina)": [2007, 2027], "Otro": [1995, 2027] },
+        "Mazda": { "CX-30 (Gasolina)": [2019, 2027], "CX-5 (Gasolina/Turbo)": [2012, 2027], "CX-50 (Gasolina)": [2022, 2027], "Otro": [1995, 2027] },
+        "Otro": { "Otro SUV (Gasolina/Diésel/Híbrido)": [1995, 2027] }
+      },
+      "Pickup/Comercial": {
+        "Nissan": { "NP300 Frontier (Gasolina)": [2008, 2027], "NP300 Frontier (Diésel)": [2008, 2027], "Urvan (Gasolina/Diésel)": [1995, 2027] },
+        "Toyota": { "Hilux (Gasolina)": [1995, 2027], "Hilux (Diésel)": [1995, 2027], "Tacoma (Gasolina)": [1995, 2027] },
+        "Chevrolet": { "S10 Max (Gasolina/Turbo)": [2021, 2027], "Cheyenne (Gasolina)": [1995, 2027], "Express Van (Gasolina)": [1995, 2027] },
+        "Ford": { "Ranger (Gasolina/Turbo/Diésel)": [1995, 2027], "F-150 (Gasolina)": [1995, 2027], "Transit (Diésel)": [2014, 2027] },
+        "Otro": { "Otro Comercial (Gasolina/Diésel)": [1995, 2027] }
+      },
+      "Moto": {
+        "Italika": { "DM200 (Gasolina)": [2010, 2027], "FT150 (Gasolina)": [2010, 2027], "Vortex 300 (Gasolina)": [2018, 2027], "Otro": [2010, 2027] },
+        "Yamaha": { "FZ 25 (Gasolina)": [2017, 2027], "MT-03 (Gasolina)": [2016, 2027], "XTZ 125 (Gasolina)": [2010, 2027], "Otro": [2010, 2027] },
+        "Honda": { "CB 190R (Gasolina)": [2016, 2027], "XR 150L (Gasolina)": [2014, 2027], "Navi (Gasolina)": [2016, 2027], "Otro": [2010, 2027] },
+        "Bajaj": { "Pulsar NS 200 (Gasolina)": [2012, 2027], "Dominar 400 (Gasolina)": [2017, 2027], "Boxer 150 (Gasolina)": [2010, 2027], "Otro": [2010, 2027] },
+        "Otro": { "Otra Moto (Gasolina)": [2010, 2027] }
+      }
+    };
+
+    const COLORS_LIST = ["Blanco", "Negro", "Gris / Plata", "Rojo", "Azul", "Blanco Perla", "Gris Oxford", "Vino", "Verde", "Amarillo", "Naranja", "Otro"];
+
+    const BODY_PARTS = [
+      "Fascia delantera", "Fascia trasera", "Salpicadera delantera izq.", "Salpicadera delantera der.",
+      "Puerta delantera izq.", "Puerta delantera der.", "Puerta trasera izq.", "Puerta trasera der.",
+      "Cofre", "Tajuela / Tapa cajuela", "Techo", "Costado izq.", "Costado der.", "Estribo izq.", "Estribo der."
+    ];
+
+    const REPAIR_LEVELS = [
+      { id: "Leve", label: "Leve (Rayón/Abolladura menor)" },
+      { id: "Medio", label: "Medio (Golpe moderado)" },
+      { id: "Fuerte", label: "Fuerte (Daño estructural/profundo)" },
+      { id: "Reemplazo", label: "Reemplazo de pieza nueva" }
+    ];
+
+    const DIAGNOSTIC_SYSTEMS = [
+      "Motor", "Frenos", "Suspensión", "Transmisión", "Eléctrico", "A/C (Aire Acondicionado)", "Testigos en tablero", "Ruidos extraños", "Otro"
+    ];
+
+    // App state
+    let clientInfo = JSON.parse(localStorage.getItem('fms_client')) || null;
+    let vehicles = JSON.parse(localStorage.getItem('fms_vehicles')) || [];
+    let activeVehicleId = localStorage.getItem('fms_active_vehicle') || null;
+    let currentView = 'identification'; // identification, garage, vehicle_form, hub, quote, diagnosis, processing, success
+
+    // Temporary active request data
+    let currentRequestData = {
+      type: '', // 'quote' or 'diagnosis'
+      details: {},
+      photos: [] // base64 strings
+    };
+
+    // --- Initialization ---
+    window.addEventListener('DOMContentLoaded', () => {
+      determineInitialView();
+    });
+
+    function determineInitialView() {
+      if (!clientInfo) {
+        showIdentificationView(false);
+      } else {
+        updateHeaderUser();
+        if (vehicles.length === 0) {
+          showVehicleFormView();
+        } else {
+          if (!activeVehicleId || !vehicles.find(v => v.id === activeVehicleId)) {
+            activeVehicleId = vehicles[0].id;
+            localStorage.setItem('fms_active_vehicle', activeVehicleId);
+          }
+          showGarageView();
+        }
+      }
+    }
+
+    function updateHeaderUser() {
+      const hdr = document.getElementById('header-user-info');
+      const hdrName = document.getElementById('hdr-name');
+      if (clientInfo) {
+        hdrName.textContent = `${clientInfo.name} (${clientInfo.phone})`;
+        hdr.classList.remove('hidden');
+      } else {
+        hdr.classList.add('hidden');
+      }
+    }
+
+    function editClientInfo() {
+      showIdentificationView(true);
+    }
+
+    // --- View 1: Identification ---
+    function showIdentificationView(isEditing) {
+      currentView = 'identification';
+      const container = document.getElementById('app-container');
+      const existingName = isEditing && clientInfo ? clientInfo.name : '';
+      const existingPhone = isEditing && clientInfo ? clientInfo.phone : '';
+
+      container.innerHTML = `
+        <div class="bg-white rounded-xl shadow-lg p-6 my-4 border border-gray-100">
+          <div class="text-center mb-6">
+            <div class="bg-brand/10 text-brand w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-3 text-2xl font-bold">
+              <i class="fa-solid fa-user-shield"></i>
+            </div>
+            <h2 class="text-xl font-black text-dark">Identificación del Cliente</h2>
+            <p class="text-xs text-gray-500 mt-1">Ingresa tus datos para gestionar tus cotizaciones y diagnósticos automotrices.</p>
+          </div>
+          <form id="id-form" onsubmit="saveClientIdentification(event)" class="space-y-4">
+            <div>
+              <label class="block text-xs font-bold uppercase text-gray-600 mb-1">Nombre Completo *</label>
+              <input type="text" id="client-name" required value="${existingName}" placeholder="Ej. Carlos Mendoza" 
+                class="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:outline-none text-sm">
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-gray-600 mb-1">Número de Teléfono (WhatsApp) *</label>
+              <input type="tel" id="client-phone" required value="${existingPhone}" placeholder="Ej. 4421234567" pattern="[0-9]{10,13}"
+                class="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:outline-none text-sm">
+              <span class="text-[10px] text-gray-400 mt-1 block">A 10 dígitos sin espacios ni guiones.</span>
+            </div>
+            <button type="submit" class="w-full bg-brand text-white font-bold py-3.5 rounded-xl shadow-md hover:bg-orange-600 transition active:scale-[0.98]">
+              Continuar <i class="fa-solid fa-arrow-right ml-2"></i>
+            </button>
+          </form>
+        </div>
+      `;
+    }
+
+    function saveClientIdentification(e) {
+      e.preventDefault();
+      const name = document.getElementById('client-name').value.trim();
+      const phone = document.getElementById('client-phone').value.trim();
+      if (!name || !phone) return;
+
+      clientInfo = { name, phone };
+      localStorage.setItem('fms_client', JSON.stringify(clientInfo));
+      updateHeaderUser();
+
+      if (vehicles.length === 0) {
+        showVehicleFormView();
+      } else {
+        showGarageView();
+      }
+    }
+
+    // --- View 2: Garage View (Up to 3 vehicles) ---
+    function showGarageView() {
+      currentView = 'garage';
+      const container = document.getElementById('app-container');
+
+      let vehiclesHTML = vehicles.map(v => `
+        <div onclick="selectVehicle('${v.id}')" class="bg-white rounded-xl shadow-sm border ${v.id === activeVehicleId ? 'border-brand ring-2 ring-brand/20 bg-orange-50/30' : 'border-gray-200'} p-4 flex items-center justify-between cursor-pointer transition hover:shadow-md">
+          <div class="flex items-center space-x-3">
+            <div class="w-12 h-12 rounded-lg bg-gray-100 flex items-center justify-center text-brand text-xl">
+              <i class="fa-solid ${v.type === 'Moto' ? 'fa-motorcycle' : v.type === 'SUV' ? 'fa-car-side' : v.type === 'Pickup/Comercial' ? 'fa-truck-pickup' : 'fa-car'}"></i>
+            </div>
+            <div>
+              <h3 class="font-bold text-dark text-sm">${v.brand} ${v.model}</h3>
+              <p class="text-xs text-gray-500">${v.type} &bull; ${v.year} &bull; ${v.color}</p>
+            </div>
+          </div>
+          <div class="flex items-center space-x-2">
+            ${v.id === activeVehicleId ? '<span class="bg-brand text-white text-[10px] font-bold px-2 py-0.5 rounded-full">Activo</span>' : ''}
+            <button onclick="event.stopPropagation(); confirmDeleteVehicle('${v.id}')" class="text-gray-400 hover:text-red-600 p-2 rounded-full hover:bg-red-50">
+              <i class="fa-solid fa-trash-can text-sm"></i>
+            </button>
+          </div>
+        </div>
+      `).join('');
+
+      container.innerHTML = `
+        <div class="space-y-4">
+          <div class="bg-white rounded-xl shadow-sm p-4 border border-gray-100 flex justify-between items-center">
+            <div>
+              <h2 class="text-lg font-black text-dark">Tu Garaje FMS</h2>
+              <p class="text-xs text-gray-500">Selecciona el vehículo para tu servicio o agrega uno nuevo.</p>
+            </div>
+            <span class="text-xs font-bold bg-gray-100 px-2.5 py-1 rounded-full text-gray-600">${vehicles.length}/3 Autos</span>
+          </div>
+
+          <div class="space-y-3">
+            ${vehiclesHTML}
+          </div>
+
+          <div class="space-y-2 pt-2">
+            ${vehicles.length < 3 ? `
+              <button onclick="showVehicleFormView()" class="w-full bg-white border-2 border-dashed border-brand/60 text-brand font-bold py-3.5 rounded-xl hover:bg-orange-50 transition flex items-center justify-center space-x-2">
+                <i class="fa-solid fa-plus-circle text-lg"></i>
+                <span>Cargar nuevo vehículo</span>
+              </button>
+            ` : `
+              <p class="text-center text-xs text-amber-600 bg-amber-50 p-2.5 rounded-lg border border-amber-200">
+                <i class="fa-solid fa-triangle-exclamation mr-1"></i> Has alcanzado el límite de 3 vehículos en tu garaje.
+              </p>
+            `}
+
+            <button onclick="goToHub()" ${!activeVehicleId ? 'disabled' : ''} class="w-full bg-brand text-white font-bold py-3.5 rounded-xl shadow-md hover:bg-orange-600 transition disabled:opacity-50 disabled:cursor-not-allowed">
+              Continuar al Menú Principal <i class="fa-solid fa-arrow-right ml-2"></i>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function selectVehicle(id) {
+      activeVehicleId = id;
+      localStorage.setItem('fms_active_vehicle', activeVehicleId);
+      showGarageView();
+    }
+
+    function confirmDeleteVehicle(id) {
+      if (confirm("¿Estás seguro de eliminar este vehículo de tu garaje?")) {
+        vehicles = vehicles.filter(v => v.id !== id);
+        localStorage.setItem('fms_vehicles', JSON.stringify(vehicles));
+        if (activeVehicleId === id) {
+          activeVehicleId = vehicles.length > 0 ? vehicles[0].id : null;
+          localStorage.setItem('fms_active_vehicle', activeVehicleId || '');
+        }
+        showGarageView();
+      }
+    }
+
+    // --- View 3: Hierarchical Vehicle Form (No license plate) ---
+    function showVehicleFormView() {
+      currentView = 'vehicle_form';
+      const container = document.getElementById('app-container');
+
+      const types = Object.keys(VEHICLE_DATA);
+      let typeOptions = types.map(t => `<option value="${t}">${t}</option>`).join('');
+
+      container.innerHTML = `
+        <div class="bg-white rounded-xl shadow-lg p-6 my-2 border border-gray-100">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-lg font-black text-dark">Registrar Vehículo</h2>
+            ${vehicles.length > 0 ? `<button onclick="showGarageView()" class="text-xs text-gray-500 hover:text-dark font-bold"><i class="fa-solid fa-xmark mr-1"></i> Cancelar</button>` : ''}
+          </div>
+
+          <form id="vehicle-form" onsubmit="saveNewVehicle(event)" class="space-y-4">
+            <div>
+              <label class="block text-xs font-bold uppercase text-gray-600 mb-1">Tipo de Vehículo *</label>
+              <select id="v-type" required onchange="onTypeChange()" class="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:outline-none text-sm bg-white">
+                <option value="">Selecciona el tipo...</option>
+                ${typeOptions}
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold uppercase text-gray-600 mb-1">Marca *</label>
+              <select id="v-brand" required disabled onchange="onBrandChange()" class="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:outline-none text-sm bg-white disabled:bg-gray-100">
+                <option value="">Primero selecciona el tipo...</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold uppercase text-gray-600 mb-1">Modelo / Variante (con combustible) *</label>
+              <select id="v-model" required disabled class="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:outline-none text-sm bg-white disabled:bg-gray-100">
+                <option value="">Primero selecciona la marca...</option>
+              </select>
+              <span class="text-[10px] text-gray-400 mt-1 block">Incluye especificación de motor/combustible según estándar FMS.</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold uppercase text-gray-600 mb-1">Año *</label>
+                <select id="v-year" required class="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:outline-none text-sm bg-white">
+                  ${generateYearsOptions()}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase text-gray-600 mb-1">Color *</label>
+                <select id="v-color" required class="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:outline-none text-sm bg-white">
+                  <option value="">Color...</option>
+                  ${COLORS_LIST.map(c => `<option value="${c}">${c}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            <button type="submit" class="w-full bg-brand text-white font-bold py-3.5 rounded-xl shadow-md hover:bg-orange-600 transition active:scale-[0.98] mt-2">
+              Guardar y Seleccionar Vehículo <i class="fa-solid fa-check ml-2"></i>
+            </button>
+          </form>
+        </div>
+      `;
+    }
+
+    function generateYearsOptions() {
+      let opts = '<option value="">Año...</option>';
+      for (let y = 2027; y >= 1995; y--) {
+        opts += `<option value="${y}">${y}</option>`;
+      }
+      return opts;
+    }
+
+    function onTypeChange() {
+      const type = document.getElementById('v-type').value;
+      const brandSel = document.getElementById('v-brand');
+      const modelSel = document.getElementById('v-model');
+
+      brandSel.innerHTML = '<option value="">Selecciona la marca...</option>';
+      modelSel.innerHTML = '<option value="">Primero selecciona la marca...</option>';
+      modelSel.disabled = true;
+
+      if (!type || !VEHICLE_DATA[type]) {
+        brandSel.disabled = true;
+        return;
+      }
+
+      brandSel.disabled = false;
+      const brands = Object.keys(VEHICLE_DATA[type]);
+      brands.forEach(b => {
+        brandSel.innerHTML += `<option value="${b}">${b}</option>`;
+      });
+    }
+
+    function onBrandChange() {
+      const type = document.getElementById('v-type').value;
+      const brand = document.getElementById('v-brand').value;
+      const modelSel = document.getElementById('v-model');
+
+      modelSel.innerHTML = '<option value="">Selecciona el modelo / variante...</option>';
+
+      if (!type || !brand || !VEHICLE_DATA[type][brand]) {
+        modelSel.disabled = true;
+        return;
+      }
+
+      modelSel.disabled = false;
+      const models = Object.keys(VEHICLE_DATA[type][brand]);
+      models.forEach(m => {
+        modelSel.innerHTML += `<option value="${m}">${m}</option>`;
+      });
+    }
+
+    function saveNewVehicle(e) {
+      e.preventDefault();
+      const type = document.getElementById('v-type').value;
+      const brand = document.getElementById('v-brand').value;
+      const model = document.getElementById('v-model').value;
+      const year = document.getElementById('v-year').value;
+      const color = document.getElementById('v-color').value;
+
+      if (!type || !brand || !model || !year || !color) return;
+
+      const newVeh = {
+        id: 'veh_' + Date.now(),
+        type, brand, model, year, color
+      };
+
+      vehicles.push(newVeh);
+      localStorage.setItem('fms_vehicles', JSON.stringify(vehicles));
+      activeVehicleId = newVeh.id;
+      localStorage.setItem('fms_active_vehicle', activeVehicleId);
+
+      showGarageView();
+    }
+
+    // --- View 4: Main Hub ---
+    function goToHub() {
+      if (!activeVehicleId) {
+        showGarageView();
+        return;
+      }
+      currentView = 'hub';
+      const activeVeh = vehicles.find(v => v.id === activeVehicleId);
+      const container = document.getElementById('app-container');
+
+      container.innerHTML = `
+        <div class="space-y-4 my-2">
+          <!-- Active Vehicle Card -->
+          <div class="bg-gradient-to-r from-dark to-gray-900 text-white rounded-2xl p-5 shadow-lg relative overflow-hidden">
+            <div class="absolute -right-6 -bottom-6 text-white/5 text-8xl font-black">
+              <i class="fa-solid fa-car"></i>
+            </div>
+            <div class="flex justify-between items-start mb-3">
+              <span class="bg-brand text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full">Vehículo Activo</span>
+              <button onclick="showGarageView()" class="text-xs text-gray-300 hover:text-white underline"><i class="fa-solid fa-car-side mr-1"></i> Cambiar / Garaje</button>
+            </div>
+            <h2 class="text-xl font-black tracking-tight">${activeVeh.brand} ${activeVeh.model}</h2>
+            <p class="text-xs text-gray-400 mt-0.5">${activeVeh.type} &bull; Año ${activeVeh.year} &bull; ${activeVeh.color}</p>
+          </div>
+
+          <!-- Action Hub Buttons -->
+          <div class="grid grid-cols-1 gap-4 pt-2">
+            <button onclick="startQuoteFlow()" class="bg-white border-2 border-brand/20 rounded-2xl p-5 shadow-sm hover:border-brand hover:shadow-md transition text-left flex items-center space-x-4 group">
+              <div class="w-14 h-14 rounded-xl bg-orange-50 text-brand flex items-center justify-center text-2xl group-hover:bg-brand group-hover:text-white transition">
+                <i class="fa-solid fa-paintbrush"></i>
+              </div>
+              <div class="flex-1">
+                <h3 class="font-black text-dark text-base">Cotizar Servicio</h3>
+                <p class="text-xs text-gray-500 mt-0.5">Hojalatería, pintura por pieza (niveles de daño) y detallado automotriz.</p>
+              </div>
+              <i class="fa-solid fa-chevron-right text-gray-300 group-hover:text-brand"></i>
+            </button>
+
+            <button onclick="startDiagnosisFlow()" class="bg-white border-2 border-brand/20 rounded-2xl p-5 shadow-sm hover:border-brand hover:shadow-md transition text-left flex items-center space-x-4 group">
+              <div class="w-14 h-14 rounded-xl bg-orange-50 text-brand flex items-center justify-center text-2xl group-hover:bg-brand group-hover:text-white transition">
+                <i class="fa-solid fa-stethoscope"></i>
+              </div>
+              <div class="flex-1">
+                <h3 class="font-black text-dark text-base">Solicitar Diagnóstico</h3>
+                <p class="text-xs text-gray-500 mt-0.5">Reporta fallas en motor, frenos, suspensión, testigos y sistema eléctrico.</p>
+              </div>
+              <i class="fa-solid fa-chevron-right text-gray-300 group-hover:text-brand"></i>
+            </button>
+          </div>
+
+          <!-- Quick Info Box -->
+          <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 text-xs text-blue-900 space-y-1">
+            <p class="font-bold"><i class="fa-solid fa-circle-info mr-1 text-blue-600"></i> Garantía FMS Automotive</p>
+            <p class="text-blue-700">Todas nuestras cotizaciones y diagnósticos se procesan al instante con envío directo por WhatsApp a nuestro centro técnico especializado.</p>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- View 5: Quote Service Flow ---
+    let quoteSelections = {}; // partId -> level
+    let quoteNotes = '';
+    let quotePhotos = [];
+
+    function startQuoteFlow() {
+      currentView = 'quote';
+      quoteSelections = {};
+      quoteNotes = '';
+      quotePhotos = [];
+      renderQuoteView();
+    }
+
+    function renderQuoteView() {
+      const container = document.getElementById('app-container');
+
+      let bodyPartsHTML = BODY_PARTS.map((part, idx) => {
+        const currentLevel = quoteSelections[part] || '';
+        let levelsBtns = REPAIR_LEVELS.map(lvl => `
+          <button type="button" onclick="setQuotePartLevel('${part}', '${lvl.id}')" 
+            class="text-[11px] px-2.5 py-1 rounded-md border font-medium transition ${currentLevel === lvl.id ? 'bg-brand text-white border-brand shadow-sm' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'}">
+            ${lvl.label.split(' ')[0]}
+          </button>
+        `).join('');
+
+        return `
+          <div class="bg-white border border-gray-200 rounded-xl p-3 space-y-2">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-xs text-dark">${part}</span>
+              ${currentLevel ? `<button onclick="clearQuotePart('${part}')" class="text-[10px] text-red-500 hover:underline"><i class="fa-solid fa-xmark"></i> Quitar</button>` : ''}
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              ${levelsBtns}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      let photosThumbnails = quotePhotos.map((p, i) => `
+        <div class="relative w-16 h-16 rounded-lg overflow-hidden border border-gray-300 shadow-sm">
+          <img src="${p}" class="w-full h-full object-cover">
+          <button onclick="removeQuotePhoto(${i})" class="absolute top-0 right-0 bg-red-600 text-white w-5 h-5 flex items-center justify-center text-[10px] rounded-bl"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+      `).join('');
+
+      container.innerHTML = `
+        <div class="space-y-4 my-2">
+          <div class="flex items-center justify-between">
+            <button onclick="goToHub()" class="text-xs text-gray-500 hover:text-dark font-bold"><i class="fa-solid fa-arrow-left mr-1"></i> Volver al Menú</button>
+            <span class="text-xs font-bold bg-orange-100 text-brand px-2.5 py-1 rounded-full">Cotización sin Costo</span>
+          </div>
+
+          <h2 class="text-xl font-black text-dark">Cotizar Hojalatería, Pintura y Detallado</h2>
+          <p class="text-xs text-gray-500">Selecciona las piezas afectadas y el nivel de daño requerido. No se muestran precios ni totales.</p>
+
+          <!-- Tabs or Sections -->
+          <div class="space-y-3">
+            <h3 class="text-xs font-bold uppercase text-gray-600 tracking-wider"><i class="fa-solid fa-car-burst mr-1 text-brand"></i> 1. Hojalatería y Pintura por Pieza</h3>
+            <div class="space-y-2 max-h-[350px] overflow-y-auto pr-1">
+              ${bodyPartsHTML}
+            </div>
+          </div>
+
+          <!-- Limpieza y Detallado section -->
+          <div class="bg-white border border-gray-200 rounded-xl p-4 space-y-2">
+            <h3 class="text-xs font-bold uppercase text-gray-600 tracking-wider"><i class="fa-solid fa-spray-can-sparkles mr-1 text-brand"></i> 2. Limpieza y Detallado (Opcional)</h3>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="flex items-center space-x-2 text-xs font-medium cursor-pointer p-2 rounded-lg border border-gray-200 hover:bg-gray-50">
+                <input type="checkbox" id="det_interior" onchange="updateDetailing()" class="rounded text-brand focus:ring-brand">
+                <span>Lavado de Interiores / Vestiduras</span>
+              </label>
+              <label class="flex items-center space-x-2 text-xs font-medium cursor-pointer p-2 rounded-lg border border-gray-200 hover:bg-gray-50">
+                <input type="checkbox" id="det_pulido" onchange="updateDetailing()" class="rounded text-brand focus:ring-brand">
+                <span>Pulido y Encerado Exteriior</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Notes & Photos -->
+          <div class="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
+            <h3 class="text-xs font-bold uppercase text-gray-600 tracking-wider"><i class="fa-solid fa-camera mr-1 text-brand"></i> 3. Notas y Fotografías</h3>
+            <textarea id="q-notes" placeholder="Agrega notas adicionales o especificaciones (ej. color bicapa, detalles especiales...)" oninput="quoteNotes=this.value"
+              class="w-full p-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:outline-none text-xs h-20">${quoteNotes}</textarea>
+            
+            <div class="flex items-center space-x-2 overflow-x-auto py-1">
+              <label class="w-16 h-16 rounded-lg border-2 border-dashed border-gray-300 flex flex-col items-center justify-center cursor-pointer text-gray-400 hover:text-brand hover:border-brand shrink-0">
+                <i class="fa-solid fa-camera text-lg"></i>
+                <span class="text-[9px] mt-1">Agregar</span>
+                <input type="file" accept="image/*" capture="environment" onchange="handleQuotePhotoAdd(event)" class="hidden">
+              </label>
+              ${photosThumbnails}
+            </div>
+          </div>
+
+          <button onclick="submitQuote()" class="w-full bg-brand text-white font-bold py-3.5 rounded-xl shadow-md hover:bg-orange-600 transition active:scale-[0.98]">
+            Enviar Solicitud de Cotización <i class="fa-solid fa-paper-plane ml-2"></i>
+          </button>
+        </div>
+      `;
+    }
+
+    function setQuotePartLevel(part, level) {
+      quoteSelections[part] = level;
+      renderQuoteView();
+    }
+
+    function clearQuotePart(part) {
+      delete quoteSelections[part];
+      renderQuoteView();
+    }
+
+    let detailingOptions = { interior: false, pulido: false };
+    function updateDetailing() {
+      detailingOptions.interior = document.getElementById('det_interior')?.checked || false;
+      detailingOptions.pulido = document.getElementById('det_pulido')?.checked || false;
+    }
+
+    function handleQuotePhotoAdd(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(uploadEvent) {
+        quotePhotos.push(uploadEvent.target.result);
+        renderQuoteView();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function removeQuotePhoto(index) {
+      quotePhotos.splice(index, 1);
+      renderQuoteView();
+    }
+
+    function submitQuote() {
+      const selectedPartsCount = Object.keys(quoteSelections).length;
+      if (selectedPartsCount === 0 && !detailingOptions.interior && !detailingOptions.pulido) {
+        alert("Por favor selecciona al menos una pieza para cotizar o un servicio de detallado.");
+        return;
+      }
+
+      currentRequestData = {
+        type: 'quote',
+        details: {
+          parts: { ...quoteSelections },
+          detailing: { ...detailingOptions },
+          notes: quoteNotes
+        },
+        photos: [...quotePhotos]
+      };
+
+      startProcessingFlow('FMS-');
+    }
+
+    // --- View 6: Request Diagnosis Flow ---
+    let diagSystem = '';
+    let diagWhen = 'Reciente (Menos de 1 semana)';
+    let diagDescription = '';
+    let diagPhotos = [];
+
+    function startDiagnosisFlow() {
+      currentView = 'diagnosis';
+      diagSystem = '';
+      diagWhen = 'Reciente (Menos de 1 semana)';
+      diagDescription = '';
+      diagPhotos = [];
+      renderDiagnosisView();
+    }
+
+    function renderDiagnosisView() {
+      const container = document.getElementById('app-container');
+
+      let systemsHTML = DIAGNOSTIC_SYSTEMS.map(sys => `
+        <button type="button" onclick="setDiagSystem('${sys}')" 
+          class="p-3 rounded-xl border text-xs font-bold text-left transition ${diagSystem === sys ? 'bg-brand text-white border-brand shadow-sm' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'}">
+          <i class="fa-solid fa-gear mr-1 opacity-70"></i> ${sys}
+        </button>
+      `).join('');
+
+      let photosThumbnails = diagPhotos.map((p, i) => `
+        <div class="relative w-16 h-16 rounded-lg overflow-hidden border border-gray-300 shadow-sm">
+          <img src="${p}" class="w-full h-full object-cover">
+          <button onclick="removeDiagPhoto(${i})" class="absolute top-0 right-0 bg-red-600 text-white w-5 h-5 flex items-center justify-center text-[10px] rounded-bl"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+      `).join('');
+
+      container.innerHTML = `
+        <div class="space-y-4 my-2">
+          <div class="flex items-center justify-between">
+            <button onclick="goToHub()" class="text-xs text-gray-500 hover:text-dark font-bold"><i class="fa-solid fa-arrow-left mr-1"></i> Volver al Menú</button>
+            <span class="text-xs font-bold bg-orange-100 text-brand px-2.5 py-1 rounded-full">Diagnóstico Técnico</span>
+          </div>
+
+          <h2 class="text-xl font-black text-dark">Solicitar Diagnóstico Automotriz</h2>
+          <p class="text-xs text-gray-500">Selecciona el sistema afectado, cuándo ocurre la falla y describe los síntomas.</p>
+
+          <!-- 1. Affected System -->
+          <div class="space-y-2">
+            <label class="block text-xs font-bold uppercase text-gray-600">1. Sistema Afectado *</label>
+            <div class="grid grid-cols-2 gap-2">
+              ${systemsHTML}
+            </div>
+          </div>
+
+          <!-- 2. When does it occur -->
+          <div class="bg-white border border-gray-200 rounded-xl p-4 space-y-2">
+            <label class="block text-xs font-bold uppercase text-gray-600">2. ¿Cuándo ocurre el problema?</label>
+            <select id="diag-when" onchange="diagWhen=this.value" class="w-full p-3 rounded-lg border border-gray-300 text-xs focus:ring-2 focus:ring-brand focus:outline-none bg-white">
+              <option value="Reciente (Menos de 1 semana)" ${diagWhen.includes('Reciente') ? 'selected' : ''}>Reciente (Menos de 1 semana)</option>
+              <option value="Al encender en frío" ${diagWhen.includes('frío') ? 'selected' : ''}>Al encender en frío</option>
+              <option value="Al frenar o girar" ${diagWhen.includes('frenar') ? 'selected' : ''}>Al frenar o girar</option>
+              <option value="En carretera / alta velocidad" ${diagWhen.includes('carretera') ? 'selected' : ''}>En carretera / alta velocidad</option>
+              <option value="De manera intermitente" ${diagWhen.includes('intermitente') ? 'selected' : ''}>De manera intermitente</option>
+              <option value="Todo el tiempo" ${diagWhen.includes('Todo') ? 'selected' : ''}>Todo el tiempo</option>
+            </select>
+          </div>
+
+          <!-- 3. Description & Photos -->
+          <div class="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
+            <label class="block text-xs font-bold uppercase text-gray-600">3. Descripción Abierta y Evidencia</label>
+            <textarea id="diag-desc" placeholder="Describe los síntomas con detalle (ej. testigos encendidos, ruidos metálicos, pérdida de potencia...)" oninput="diagDescription=this.value"
+              class="w-full p-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-brand focus:outline-none text-xs h-24">${diagDescription}</textarea>
+
+            <div class="flex items-center space-x-2 overflow-x-auto py-1">
+              <label class="w-16 h-16 rounded-lg border-2 border-dashed border-gray-300 flex flex-col items-center justify-center cursor-pointer text-gray-400 hover:text-brand hover:border-brand shrink-0">
+                <i class="fa-solid fa-camera text-lg"></i>
+                <span class="text-[9px] mt-1">Agregar</span>
+                <input type="file" accept="image/*" capture="environment" onchange="handleDiagPhotoAdd(event)" class="hidden">
+              </label>
+              ${photosThumbnails}
+            </div>
+          </div>
+
+          <button onclick="submitDiagnosis()" class="w-full bg-brand text-white font-bold py-3.5 rounded-xl shadow-md hover:bg-orange-600 transition active:scale-[0.98]">
+            Enviar Solicitud de Diagnóstico <i class="fa-solid fa-stethoscope ml-2"></i>
+          </button>
+        </div>
+      `;
+    }
+
+    function setDiagSystem(sys) {
+      diagSystem = sys;
+      renderDiagnosisView();
+    }
+
+    function handleDiagPhotoAdd(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(uploadEvent) {
+        diagPhotos.push(uploadEvent.target.result);
+        renderDiagnosisView();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function removeDiagPhoto(index) {
+      diagPhotos.splice(index, 1);
+      renderDiagnosisView();
+    }
+
+    function submitDiagnosis() {
+      if (!diagSystem) {
+        alert("Por favor selecciona el sistema afectado.");
+        return;
+      }
+
+      currentRequestData = {
+        type: 'diagnosis',
+        details: {
+          system: diagSystem,
+          when: diagWhen,
+          description: diagDescription
+        },
+        photos: [...diagPhotos]
+      };
+
+      startProcessingFlow('FMS-DX-');
+    }
+
+    // --- View 7: Animated Confirmation & PNG Ticket Generation ---
+    let generatedFolio = '';
+    let generatedDate = '';
+
+    function startProcessingFlow(prefix) {
+      currentView = 'processing';
+      const randNum = Math.floor(100000 + Math.random() * 900000);
+      generatedFolio = prefix + randNum;
+      generatedDate = new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' });
+
+      const container = document.getElementById('app-container');
+
+      container.innerHTML = `
+        <div class="flex flex-col items-center justify-center min-h-[60vh] text-center space-y-6">
+          <div class="relative w-24 h-24 flex items-center justify-center">
+            <!-- Spinner 3 full turns -->
+            <div id="spinner-circle" class="absolute inset-0 border-4 border-gray-200 border-t-brand rounded-full animate-spin-3"></div>
+            <!-- Checkmark hidden initially -->
+            <div id="success-check" class="hidden text-green-600 text-4xl animate-check">
+              <i class="fa-solid fa-circle-check"></i>
+            </div>
+          </div>
+          <div class="space-y-2">
+            <h2 id="process-title" class="text-xl font-black text-dark">Procesando solicitud...</h2>
+            <p id="process-desc" class="text-xs text-gray-500">Generando expediente técnico y folio único.</p>
+          </div>
+        </div>
+      `;
+
+      // 1.5 seconds spinner (approx 3 full turns), then show checkmark and transition
+      setTimeout(() => {
+        document.getElementById('spinner-circle').classList.add('hidden');
+        document.getElementById('success-check').classList.remove('hidden');
+        document.getElementById('process-title').textContent = "¡Solicitud Generada con Éxito!";
+        document.getElementById('process-desc').textContent = `Folio: ${generatedFolio}`;
+
+        // Prepare ticket DOM and download PNG via html2canvas
+        setTimeout(async () => {
+          await generateAndDownloadPNG();
+          showSuccessFinalView();
+        }, 1000);
+      }, 1500);
+    }
+
+    async function generateAndDownloadPNG() {
+      const activeVeh = vehicles.find(v => v.id === activeVehicleId);
+      
+      // Populate hidden ticket template
+      document.getElementById('ticket-type-title').textContent = currentRequestData.type === 'quote' ? 'Ficha de Cotización' : 'Ficha de Diagnóstico';
+      document.getElementById('tkt-folio').textContent = generatedFolio;
+      document.getElementById('tkt-date').textContent = generatedDate;
+      document.getElementById('tkt-client').textContent = clientInfo.name;
+      document.getElementById('tkt-phone').textContent = clientInfo.phone;
+      document.getElementById('tkt-vehicle').textContent = `${activeVeh.brand} ${activeVeh.model} (${activeVeh.type}, ${activeVeh.year}, ${activeVeh.color})`;
+
+      let detailsHtml = '';
+      if (currentRequestData.type === 'quote') {
+        let partsList = Object.entries(currentRequestData.details.parts).map(([p, l]) => `&bull; ${p}: <b>${l}</b>`).join('<br>');
+        detailsHtml += `<b>Piezas:</b><br>${partsList || 'Ninguna'}<br>`;
+        if (currentRequestData.details.detailing.interior || currentRequestData.details.detailing.pulido) {
+          detailsHtml += `<b>Detallado:</b> ${currentRequestData.details.detailing.interior ? 'Interior ' : ''} ${currentRequestData.details.detailing.pulido ? 'Pulido' : ''}<br>`;
+        }
+        if (currentRequestData.details.notes) {
+          detailsHtml += `<b>Notas:</b> ${currentRequestData.details.notes}`;
+        }
+      } else {
+        detailsHtml += `<b>Sistema:</b> ${currentRequestData.details.system}<br>`;
+        detailsHtml += `<b>Cuándo ocurre:</b> ${currentRequestData.details.when}<br>`;
+        if (currentRequestData.details.description) {
+          detailsHtml += `<b>Descripción:</b> ${currentRequestData.details.description}`;
+        }
+      }
+      document.getElementById('tkt-details-content').innerHTML = detailsHtml;
+
+      const photosSec = document.getElementById('tkt-photos-section');
+      const photosGrid = document.getElementById('tkt-photos-grid');
+      photosGrid.innerHTML = '';
+      if (currentRequestData.photos.length > 0) {
+        photosSec.classList.remove('hidden');
+        currentRequestData.photos.forEach(p => {
+          photosGrid.innerHTML += `<img src="${p}" class="w-full h-16 object-cover rounded border">`;
+        });
+      } else {
+        photosSec.classList.add('hidden');
+      }
+
+      // Render with html2canvas
+      try {
+        const ticketEl = document.getElementById('ticket-template');
+        const canvas = await html2canvas(ticketEl, { scale: 2, useCORS: true });
+        const imageURL = canvas.toDataURL('image/png');
+
+        // Trigger download
+        const downloadLink = document.createElement('a');
+        downloadLink.href = imageURL;
+        downloadLink.download = `${generatedFolio}.png`;
+        document.body.appendChild(downloadLink);
+        downloadLink.click();
+        document.body.removeChild(downloadLink);
+      } catch (err) {
+        console.error("Error generating PNG ticket:", err);
+      }
+    }
+
+    function showSuccessFinalView() {
+      currentView = 'success';
+      const container = document.getElementById('app-container');
+
+      container.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-lg p-6 my-4 text-center space-y-6 border border-gray-100">
+          <div class="w-20 h-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto text-3xl">
+            <i class="fa-solid fa-check"></i>
+          </div>
+          
+          <div class="space-y-2">
+            <h2 class="text-xl font-black text-dark">¡Gracias! En breve nos pondremos en contacto contigo</h2>
+            <p class="text-xs text-gray-500">Tu folio asignado es <span class="font-mono font-bold text-brand">${generatedFolio}</span>.</p>
+          </div>
+
+          <div class="space-y-3 pt-4">
+            <button onclick="downloadExistingTicket()" class="w-full bg-brand text-white font-bold py-3.5 rounded-xl shadow-md hover:bg-orange-600 transition flex items-center justify-center space-x-2">
+              <i class="fa-solid fa-download"></i>
+              <span>Descargar Ficha (PNG)</span>
+            </button>
+
+            <button onclick="redirectToWhatsApp()" class="w-full bg-green-600 text-white font-bold py-3.5 rounded-xl shadow-md hover:bg-green-700 transition flex items-center justify-center space-x-2">
+              <i class="fa-brands fa-whatsapp text-lg"></i>
+              <span>Enviar por WhatsApp</span>
+            </button>
+
+            <button onclick="resetFlow()" class="w-full bg-gray-100 text-gray-700 font-bold py-3.5 rounded-xl hover:bg-gray-200 transition">
+              Salir / Nueva Solicitud
+            </button>
+          </div>
+        </div>
+      `;
+
+      // Auto redirect to WhatsApp after short delay
+      setTimeout(() => {
+        redirectToWhatsApp();
+      }, 1500);
+    }
+
+    function downloadExistingTicket() {
+      generateAndDownloadPNG();
+    }
+
+    function redirectToWhatsApp() {
+      const activeVeh = vehicles.find(v => v.id === activeVehicleId);
+      const orderLink = `https://fms-automotive.app/orden/${generatedFolio}`;
+      const msg = `Hola FMS Automotive Solutions, soy ${clientInfo.name} (${clientInfo.phone}). Solicito atención para mi vehículo ${activeVeh?.brand} ${activeVeh?.model} (${activeVeh?.year}). Mi folio es ${generatedFolio}. Ver orden: ${orderLink}`;
+      
+      const waUrl = `https://wa.me/${TALLER_WHATSAPP}?text=` + encodeURIComponent(msg);
+      window.location.href = waUrl;
+    }
+
+    function resetFlow() {
+      currentRequestData = { type: '', details: {}, photos: [] };
+      goToHub();
+    }
+
+    // --- View 8: Firebase Integration Structure (Commented as requested) ---
+    /*
+      // --- INTEGRACIÓN FIREBASE FIRESTORE & CONFIG ---
+      // Función para leer número activo desde colección 'configuracion/whatsapp' con respaldo
+      async function fetchTallerWhatsApp() {
+        try {
+          // const db = firebase.firestore();
+          // const docRef = await db.collection('configuracion').doc('whatsapp').get();
+          // if (docRef.exists && docRef.data().numero) {
+          //   TALLER_WHATSAPP = docRef.data().numero;
+          // }
+        } catch (error) {
+          console.error("Error leyendo WhatsApp de Firestore:", error);
+          TALLER_WHATSAPP = TALLER_WHATSAPP_DEFAULT;
+        }
+      }
+
+      // Función para guardar solicitud en Firestore (colección: solicitudes, ID = folio)
+      async function saveRequestToFirestore(folio, requestData, client, vehicle) {
+        try {
+          // const db = firebase.firestore();
+          // await db.collection('solicitudes').doc(folio).set({
+          //   folio: folio,
+          //   fecha: new Date().toISOString(),
+          //   cliente: client,
+          //   vehiculo: vehicle,
+          //   tipo: requestData.type,
+          //   detalles: requestData.details,
+          //   estado: 'pendiente',
+          //   timestamp: firebase.firestore.FieldValue.serverTimestamp()
+          // });
+        } catch (error) {
+          console.error("Error guardando en Firestore:", error);
+        }
+      }
+    */
+  </script>
+</body>
+</html>

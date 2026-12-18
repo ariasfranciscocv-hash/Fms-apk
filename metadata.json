@@ -1,0 +1,6 @@
+{
+  "name": "FMS Automotive",
+  "description": "FMS Automotive Solutions - Cotizaciones y diagnósticos automotrices",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
