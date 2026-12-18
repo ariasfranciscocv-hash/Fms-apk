@@ -1,0 +1,194 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.model.ServiceOrder
+import com.example.ui.WorkshopScreen
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OrderDetailScreen(
+    order: ServiceOrder,
+    onSave: (String, String, Double, String) -> Unit,
+    onNavigate: (WorkshopScreen) -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    var selectedStatus by remember { mutableStateOf(order.status) }
+    var diagnosis by remember { mutableStateOf(order.diagnosis) }
+    var quoteAmountStr by remember { mutableStateOf(if (order.quoteAmount > 0) order.quoteAmount.toString() else "") }
+    var internalNotes by remember { mutableStateOf(order.internalNotes) }
+
+    val statuses = listOf("Nueva", "En revisión", "Cotizada", "En reparación", "Lista", "Entregada")
+    var expandedStatusDropdown by remember { mutableStateOf(false) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Detalle de Orden: ${order.id}", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = { onNavigate(WorkshopScreen.ORDER_LIST) }) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = Color.White)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color(0xFF111111),
+                    titleContentColor = Color.White
+                )
+            )
+        },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = {
+                    val amount = quoteAmountStr.toDoubleOrNull() ?: 0.0
+                    onSave(selectedStatus, diagnosis, amount, internalNotes)
+                    onNavigate(WorkshopScreen.ORDER_LIST)
+                },
+                containerColor = Color(0xFFFF6600),
+                contentColor = Color.White
+            ) {
+                Icon(Icons.Default.Save, contentDescription = "Guardar Cambios")
+            }
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Client & Vehicle Info Card
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(12.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("INFORMACIÓN DEL CLIENTE Y VEHÍCULO", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF6600))
+                    Text("Cliente: ${order.clientName}", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Teléfono: ${order.clientPhone}", fontSize = 13.sp, color = Color.DarkGray)
+                    Text("Vehículo: ${order.vehicleInfo}", fontSize = 13.sp, color = Color.DarkGray)
+                    Text("Categoría: ${order.category}", fontSize = 12.sp, color = Color.Gray)
+                    Text("Falla / Servicio: ${order.faultOrService}", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text("Fecha de solicitud: ${order.date}", fontSize = 11.sp, color = Color.Gray)
+                }
+            }
+
+            // Status Selector
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(12.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("ESTADO DE LA ORDEN", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF6600))
+                    
+                    Box {
+                        OutlinedButton(
+                            onClick = { expandedStatusDropdown = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Estado actual: $selectedStatus")
+                        }
+                        DropdownMenu(
+                            expanded = expandedStatusDropdown,
+                            onDismissRequest = { expandedStatusDropdown = false }
+                        ) {
+                            statuses.forEach { st ->
+                                DropdownMenuItem(
+                                    text = { Text(st) },
+                                    onClick = {
+                                        selectedStatus = st
+                                        expandedStatusDropdown = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Technical Diagnosis, Quote & Internal Notes
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(12.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("GESTIÓN TÉCNICA DEL TALLER", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF6600))
+
+                    OutlinedTextField(
+                        value = diagnosis,
+                        onValueChange = { diagnosis = it },
+                        label = { Text("Diagnóstico Técnico") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        shape = RoundedCornerShape(8.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = quoteAmountStr,
+                        onValueChange = { quoteAmountStr = it },
+                        label = { Text("Monto de Cotización ($)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = internalNotes,
+                        onValueChange = { internalNotes = it },
+                        label = { Text("Notas Internas del Taller") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                }
+            }
+
+            // WhatsApp Update Button
+            Button(
+                onClick = {
+                    val amount = quoteAmountStr.toDoubleOrNull() ?: 0.0
+                    val diagText = if (diagnosis.isNotBlank()) diagnosis else "Pendiente"
+                    val msg = "Hola ${order.clientName}, actualización de su orden ${order.id} en FMS Automotive Solutions.\nEstado: $selectedStatus\nDiagnóstico: $diagText\nCotización: $$amount\nVer detalles en https://fms-automotive.app/orden/${order.id}"
+                    val cleanPhone = order.clientPhone.replace(Regex("[^0-9]"), "")
+                    val phoneWithCountry = if (cleanPhone.length == 10) "52$cleanPhone" else cleanPhone
+                    val waUrl = "https://wa.me/$phoneWithCountry?text=${Uri.encode(msg)}"
+
+                    try {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(waUrl))
+                        context.startActivity(intent)
+                    } catch (e: Exception) {
+                        // handle error
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().height(50.dp)
+            ) {
+                Text("Enviar Actualización por WhatsApp", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.White)
+            }
+            
+            Spacer(modifier = Modifier.height(40.dp))
+        }
+    }
+}

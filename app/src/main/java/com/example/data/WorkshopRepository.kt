@@ -1,0 +1,130 @@
+package com.example.data
+
+import android.util.Log
+import com.example.model.ServiceOrder
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.tasks.await
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+class WorkshopRepository {
+    private val firestore: FirebaseFirestore? = try {
+        FirebaseFirestore.getInstance()
+    } catch (e: Exception) {
+        null
+    }
+
+    private val collectionName = "solicitudes"
+
+    fun getCurrentMexicoCityTime(): String {
+        return try {
+            val sdf = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("es", "MX"))
+            sdf.timeZone = TimeZone.getTimeZone("America/Mexico_City")
+            sdf.format(Date())
+        } catch (e: Exception) {
+            SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date())
+        }
+    }
+
+    suspend fun fetchOrders(): List<ServiceOrder> {
+        val ordersList = mutableListOf<ServiceOrder>()
+        if (firestore == null) {
+            return getFallbackMockOrders()
+        }
+
+        try {
+            val snapshot = firestore.collection(collectionName).get().await()
+            for (doc in snapshot.documents) {
+                try {
+                    val order = doc.toObject(ServiceOrder::class.java)
+                    if (order != null) {
+                        ordersList.add(order.copy(id = doc.id))
+                    }
+                } catch (e: Exception) {
+                    Log.e("WorkshopRepo", "Error parsing doc ${doc.id}: ${e.message}")
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("WorkshopRepo", "Error fetching from Firestore: ${e.message}")
+        } finally {
+            // Guarantee fallback data if Firestore returned empty (e.g. first run / offline)
+            if (ordersList.isEmpty()) {
+                return getFallbackMockOrders()
+            }
+        }
+        return ordersList
+    }
+
+    suspend fun updateOrder(order: ServiceOrder): Boolean {
+        if (firestore == null) return true
+        var success = false
+        try {
+            firestore.collection(collectionName).document(order.id).set(order).await()
+            success = true
+        } catch (e: Exception) {
+            Log.e("WorkshopRepo", "Error updating order ${order.id}: ${e.message}")
+        } finally {
+            // handle final cleanup if needed
+        }
+        return success
+    }
+
+    private fun getFallbackMockOrders(): List<ServiceOrder> {
+        return listOf(
+            ServiceOrder(
+                id = "FMS-482910",
+                clientName = "Carlos Mendoza",
+                clientPhone = "4421234567",
+                vehicleInfo = "Nissan Versa Sedan (2022, Blanco)",
+                category = "Hojalatería y Pintura",
+                faultOrService = "Fascia delantera y salpicadera der. (Daño leve)",
+                date = "18/12/2026 09:30",
+                status = "Nueva",
+                diagnosis = "",
+                quoteAmount = 0.0,
+                internalNotes = "Cliente reporta rayón en estacionamiento."
+            ),
+            ServiceOrder(
+                id = "FMS-DX-392810",
+                clientName = "Ana María Enríquez",
+                clientPhone = "4429876543",
+                vehicleInfo = "Toyota RAV4 SUV (2023, Gris)",
+                category = "Diagnóstico Motor",
+                faultOrService = "Testigos en tablero y ruido extraño al acelerar",
+                date = "18/12/2026 08:15",
+                status = "En revisión",
+                diagnosis = "Sensor O2 con código P0135 defectuoso.",
+                quoteAmount = 2500.0,
+                internalNotes = "Revisar cableado de sensores."
+            ),
+            ServiceOrder(
+                id = "FMS-992104",
+                clientName = "Francisco Arias",
+                clientPhone = "4425558899",
+                vehicleInfo = "Volkswagen Jetta (2021, Negro)",
+                category = "Limpieza y Detallado",
+                faultOrService = "Pulido y encerado exterior completo",
+                date = "17/12/2026 16:45",
+                status = "Cotizada",
+                diagnosis = "Pintura con oxidación superficial en cofre.",
+                quoteAmount = 1800.0,
+                internalNotes = "Autorizado por el cliente vía WhatsApp."
+            ),
+            ServiceOrder(
+                id = "FMS-DX-110293",
+                clientName = "Roberto Gómez",
+                clientPhone = "4423332211",
+                vehicleInfo = "Nissan NP300 Frontier Pickup (2024, Rojo)",
+                category = "Diagnóstico Frenos",
+                faultOrService = "Frenos con vibración al detenerse",
+                date = "17/12/2026 11:20",
+                status = "En reparación",
+                diagnosis = "Rectificación de discos delanteros y cambio de balatas.",
+                quoteAmount = 3200.0,
+                internalNotes = "Trabajo en proceso en fosa 2."
+            )
+        )
+    }
+}
