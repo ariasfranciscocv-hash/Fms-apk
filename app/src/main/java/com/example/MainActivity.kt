@@ -1,4 +1,4 @@
-package com.example.app
+package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -15,9 +15,9 @@ import androidx.compose.ui.Modifier
 import com.example.ui.WorkshopScreen
 import com.example.ui.WorkshopViewModel
 import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.ManualOrderScreen
 import com.example.ui.screens.OrderDetailScreen
 import com.example.ui.screens.OrderListScreen
-import com.example.ui.screens.ManualOrderScreen
 import com.example.ui.theme.MyApplicationTheme
 
 class MainActivity : ComponentActivity() {
@@ -26,6 +26,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // Safe Firebase initialization try/catch wrapper
+        try {
+            com.google.firebase.FirebaseApp.initializeApp(this)
+        } catch (e: Exception) {
+            android.util.Log.e("MainActivity", "Firebase init error (using offline fallback): ${e.message}")
+        }
+
         setContent {
             MyApplicationTheme {
                 Surface(
