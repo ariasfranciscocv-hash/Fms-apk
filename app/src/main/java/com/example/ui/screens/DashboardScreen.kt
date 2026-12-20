@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.ListAlt
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Pending
 import androidx.compose.material.icons.filled.RequestQuote
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -45,6 +46,11 @@ fun DashboardScreen(
         topBar = {
             TopAppBar(
                 title = { Text("FMS Taller - Panel Principal", fontWeight = FontWeight.Bold) },
+                actions = {
+                    IconButton(onClick = { onNavigate(WorkshopScreen.SETTINGS) }) {
+                        Icon(Icons.Default.Settings, contentDescription = "Configuración", tint = Color.White)
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color(0xFF111111),
                     titleContentColor = Color.White

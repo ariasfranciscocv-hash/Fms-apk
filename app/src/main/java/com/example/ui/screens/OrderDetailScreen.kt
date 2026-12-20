@@ -23,6 +23,8 @@ import com.example.ui.WorkshopScreen
 @Composable
 fun OrderDetailScreen(
     order: ServiceOrder,
+    workshopName: String,
+    workshopSignature: String,
     onSave: (String, String, Double, String) -> Unit,
     onNavigate: (WorkshopScreen) -> Unit
 ) {
@@ -83,7 +85,7 @@ fun OrderDetailScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("INFORMACIÓN DEL CLIENTE Y VEHÍCULO", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF6600))
                     Text("Cliente: ${order.clientName}", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("Teléfono: ${order.clientPhone}", fontSize = 13.sp, color = Color.DarkGray)
+                    Text("Teléfono WhatsApp: ${order.clientPhone}", fontSize = 13.sp, color = Color.DarkGray)
                     Text("Vehículo: ${order.vehicleInfo}", fontSize = 13.sp, color = Color.DarkGray)
                     Text("Categoría: ${order.category}", fontSize = 12.sp, color = Color.Gray)
                     Text("Falla / Servicio: ${order.faultOrService}", fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -169,7 +171,7 @@ fun OrderDetailScreen(
                 onClick = {
                     val amount = quoteAmountStr.toDoubleOrNull() ?: 0.0
                     val diagText = if (diagnosis.isNotBlank()) diagnosis else "Pendiente"
-                    val msg = "Hola ${order.clientName}, actualización de su orden ${order.id} en FMS Automotive Solutions.\nEstado: $selectedStatus\nDiagnóstico: $diagText\nCotización: $$amount\nVer detalles en https://fms-automotive.app/orden/${order.id}"
+                    val msg = "Hola ${order.clientName}, actualización de su orden ${order.id} en $workshopName.\nEstado: $selectedStatus\nDiagnóstico: $diagText\nCotización: $$amount\n\n$workshopSignature\nhttps://fms-automotive.app/orden/${order.id}"
                     val cleanPhone = order.clientPhone.replace(Regex("[^0-9]"), "")
                     val phoneWithCountry = if (cleanPhone.length == 10) "52$cleanPhone" else cleanPhone
                     val waUrl = "https://wa.me/$phoneWithCountry?text=${Uri.encode(msg)}"

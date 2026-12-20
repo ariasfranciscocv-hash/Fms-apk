@@ -1,7 +1,9 @@
 package com.example.ui
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.WorkshopPreferences
 import com.example.data.WorkshopRepository
 import com.example.model.ServiceOrder
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,8 +12,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class WorkshopViewModel : ViewModel() {
+class WorkshopViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = WorkshopRepository()
+    private val preferences = WorkshopPreferences(application)
 
     private val _orders = MutableStateFlow<List<ServiceOrder>>(emptyList())
     val orders: StateFlow<List<ServiceOrder>> = _orders.asStateFlow()
@@ -28,8 +31,26 @@ class WorkshopViewModel : ViewModel() {
     private val _statusFilter = MutableStateFlow("Todas")
     val statusFilter: StateFlow<String> = _statusFilter.asStateFlow()
 
+    private val _workshopWhatsapp = MutableStateFlow(preferences.workshopWhatsapp)
+    val workshopWhatsapp: StateFlow<String> = _workshopWhatsapp.asStateFlow()
+
+    private val _workshopName = MutableStateFlow(preferences.workshopName)
+    val workshopName: StateFlow<String> = _workshopName.asStateFlow()
+
+    private val _workshopSignature = MutableStateFlow(preferences.workshopSignature)
+    val workshopSignature: StateFlow<String> = _workshopSignature.asStateFlow()
+
     init {
         loadOrders()
+    }
+
+    fun saveWorkshopSettings(whatsapp: String, name: String, signature: String) {
+        preferences.workshopWhatsapp = whatsapp
+        preferences.workshopName = name
+        preferences.workshopSignature = signature
+        _workshopWhatsapp.value = whatsapp
+        _workshopName.value = name
+        _workshopSignature.value = signature
     }
 
     fun loadOrders() {
@@ -129,7 +150,6 @@ class WorkshopViewModel : ViewModel() {
         }
     }
 
-    // Fixed administrators check
     fun isAdmin(email: String?): Boolean {
         return email == "arias.francisco.cv@gmail.com" || email == "aenriquezcampod@gmail.com"
     }
@@ -139,5 +159,6 @@ enum class WorkshopScreen {
     DASHBOARD,
     ORDER_LIST,
     ORDER_DETAIL,
-    MANUAL_ORDER
+    MANUAL_ORDER,
+    SETTINGS
 }

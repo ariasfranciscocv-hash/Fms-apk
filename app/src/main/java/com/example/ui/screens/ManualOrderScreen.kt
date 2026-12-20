@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -12,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.WorkshopScreen
@@ -31,6 +33,8 @@ fun ManualOrderScreen(
     val categories = listOf("Hojalatería y Pintura", "Diagnóstico Motor", "Diagnóstico Frenos", "Limpieza y Detallado", "Otro")
     var expandedCat by remember { mutableStateOf(false) }
 
+    val phoneValid = clientPhone.length == 10 && clientPhone.all { it.isDigit() }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -49,12 +53,12 @@ fun ManualOrderScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = {
-                    if (clientName.isNotBlank() && clientPhone.isNotBlank() && vehicleInfo.isNotBlank()) {
+                    if (clientName.isNotBlank() && phoneValid && vehicleInfo.isNotBlank()) {
                         onSaveOrder(clientName, clientPhone, vehicleInfo, category, faultOrService)
                         onNavigate(WorkshopScreen.ORDER_LIST)
                     }
                 },
-                containerColor = Color(0xFFFF6600),
+                containerColor = if (phoneValid) Color(0xFFFF6600) else Color.Gray,
                 contentColor = Color.White
             ) {
                 Icon(Icons.Default.Check, contentDescription = "Guardar Orden")
@@ -81,11 +85,17 @@ fun ManualOrderScreen(
 
             OutlinedTextField(
                 value = clientPhone,
-                onValueChange = { clientPhone = it },
-                label = { Text("Teléfono / WhatsApp *") },
+                onValueChange = { if (it.length <= 10 && it.all { c -> c.isDigit() }) clientPhone = it },
+                label = { Text("WhatsApp del Cliente (10 dígitos) *") },
+                placeholder = { Text("Ej. 4421234567") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                isError = clientPhone.isNotEmpty() && !phoneValid,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp)
             )
+            if (clientPhone.isNotEmpty() && !phoneValid) {
+                Text("Debe ingresar exactamente 10 dígitos numéricos.", color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
+            }
 
             OutlinedTextField(
                 value = vehicleInfo,

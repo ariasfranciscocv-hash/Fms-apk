@@ -10,11 +10,12 @@ import java.util.Locale
 import java.util.TimeZone
 
 class WorkshopRepository {
-    private val firestore: FirebaseFirestore? = try {
-        FirebaseFirestore.getInstance()
-    } catch (e: Exception) {
-        null
-    }
+    private val firestore: FirebaseFirestore?
+        get() = try {
+            FirebaseFirestore.getInstance()
+        } catch (e: Exception) {
+            null
+        }
 
     private val collectionName = "solicitudes"
 
@@ -30,12 +31,13 @@ class WorkshopRepository {
 
     suspend fun fetchOrders(): List<ServiceOrder> {
         val ordersList = mutableListOf<ServiceOrder>()
-        if (firestore == null) {
+        val db = firestore
+        if (db == null) {
             return getFallbackMockOrders()
         }
 
         try {
-            val snapshot = firestore.collection(collectionName).get().await()
+            val snapshot = db.collection(collectionName).get().await()
             for (doc in snapshot.documents) {
                 try {
                     val order = doc.toObject(ServiceOrder::class.java)
@@ -49,7 +51,6 @@ class WorkshopRepository {
         } catch (e: Exception) {
             Log.e("WorkshopRepo", "Error fetching from Firestore: ${e.message}")
         } finally {
-            // Guarantee fallback data if Firestore returned empty (e.g. first run / offline)
             if (ordersList.isEmpty()) {
                 return getFallbackMockOrders()
             }
@@ -58,15 +59,15 @@ class WorkshopRepository {
     }
 
     suspend fun updateOrder(order: ServiceOrder): Boolean {
-        if (firestore == null) return true
+        val db = firestore ?: return true
         var success = false
         try {
-            firestore.collection(collectionName).document(order.id).set(order).await()
+            db.collection(collectionName).document(order.id).set(order).await()
             success = true
         } catch (e: Exception) {
             Log.e("WorkshopRepo", "Error updating order ${order.id}: ${e.message}")
         } finally {
-            // handle final cleanup if needed
+            // cleanup if needed
         }
         return success
     }

@@ -18,6 +18,7 @@ import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.ManualOrderScreen
 import com.example.ui.screens.OrderDetailScreen
 import com.example.ui.screens.OrderListScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.MyApplicationTheme
 
 class MainActivity : ComponentActivity() {
@@ -25,15 +26,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-
-        // Safe Firebase initialization try/catch wrapper
+        
         try {
-            com.google.firebase.FirebaseApp.initializeApp(this)
+            if (com.google.firebase.FirebaseApp.getApps(this).isEmpty()) {
+                com.google.firebase.FirebaseApp.initializeApp(this)
+            }
         } catch (e: Exception) {
-            android.util.Log.e("MainActivity", "Firebase init error (using offline fallback): ${e.message}")
+            android.util.Log.e("MainActivity", "FirebaseApp init exception: ${e.message}")
         }
 
+        enableEdgeToEdge()
         setContent {
             MyApplicationTheme {
                 Surface(
@@ -45,11 +47,14 @@ class MainActivity : ComponentActivity() {
                     val selectedOrder by viewModel.selectedOrder.collectAsState()
                     val searchQuery by viewModel.searchQuery.collectAsState()
                     val statusFilter by viewModel.statusFilter.collectAsState()
+                    val workshopWhatsapp by viewModel.workshopWhatsapp.collectAsState()
+                    val workshopName by viewModel.workshopName.collectAsState()
+                    val workshopSignature by viewModel.workshopSignature.collectAsState()
 
                     // Handle system back button
                     BackHandler(enabled = currentScreen != WorkshopScreen.DASHBOARD) {
                         when (currentScreen) {
-                            WorkshopScreen.ORDER_LIST, WorkshopScreen.MANUAL_ORDER -> viewModel.setScreen(WorkshopScreen.DASHBOARD)
+                            WorkshopScreen.ORDER_LIST, WorkshopScreen.MANUAL_ORDER, WorkshopScreen.SETTINGS -> viewModel.setScreen(WorkshopScreen.DASHBOARD)
                             WorkshopScreen.ORDER_DETAIL -> viewModel.setScreen(WorkshopScreen.ORDER_LIST)
                             else -> viewModel.setScreen(WorkshopScreen.DASHBOARD)
                         }
@@ -74,6 +79,8 @@ class MainActivity : ComponentActivity() {
                             selectedOrder?.let { order ->
                                 OrderDetailScreen(
                                     order = order,
+                                    workshopName = workshopName,
+                                    workshopSignature = workshopSignature,
                                     onSave = { status, diag, quote, notes ->
                                         viewModel.updateOrderStatusAndDetails(order.id, status, diag, quote, notes)
                                     },
@@ -88,6 +95,15 @@ class MainActivity : ComponentActivity() {
                         WorkshopScreen.MANUAL_ORDER -> ManualOrderScreen(
                             onSaveOrder = { name, phone, vehicle, cat, fault ->
                                 viewModel.createManualOrder(name, phone, vehicle, cat, fault)
+                            },
+                            onNavigate = { viewModel.setScreen(it) }
+                        )
+                        WorkshopScreen.SETTINGS -> SettingsScreen(
+                            currentWhatsapp = workshopWhatsapp,
+                            currentName = workshopName,
+                            currentSignature = workshopSignature,
+                            onSaveSettings = { w, n, s ->
+                                viewModel.saveWorkshopSettings(w, n, s)
                             },
                             onNavigate = { viewModel.setScreen(it) }
                         )
