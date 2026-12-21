@@ -64,7 +64,11 @@ class MainActivity : ComponentActivity() {
                         WorkshopScreen.DASHBOARD -> DashboardScreen(
                             orders = orders,
                             onNavigate = { viewModel.setScreen(it) },
-                            onFilterSelect = { viewModel.setStatusFilter(it) }
+                            onFilterSelect = { viewModel.setStatusFilter(it) },
+                            onGenerateCouponCode = { viewModel.generateRandomCouponCode() },
+                            onSaveCoupon = { code, title, discount, img ->
+                                viewModel.saveCoupon(code, title, discount, img)
+                            }
                         )
                         WorkshopScreen.ORDER_LIST -> OrderListScreen(
                             orders = orders,
@@ -89,7 +93,11 @@ class MainActivity : ComponentActivity() {
                             } ?: DashboardScreen(
                                 orders = orders,
                                 onNavigate = { viewModel.setScreen(it) },
-                                onFilterSelect = { viewModel.setStatusFilter(it) }
+                                onFilterSelect = { viewModel.setStatusFilter(it) },
+                                onGenerateCouponCode = { viewModel.generateRandomCouponCode() },
+                                onSaveCoupon = { code, title, discount, img ->
+                                    viewModel.saveCoupon(code, title, discount, img)
+                                }
                             )
                         }
                         WorkshopScreen.MANUAL_ORDER -> ManualOrderScreen(

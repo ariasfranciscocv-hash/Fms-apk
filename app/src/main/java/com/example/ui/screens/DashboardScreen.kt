@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ListAlt
 import androidx.compose.material.icons.filled.NewReleases
@@ -17,7 +18,7 @@ import androidx.compose.material.icons.filled.Pending
 import androidx.compose.material.icons.filled.RequestQuote
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -33,8 +34,12 @@ import com.example.ui.WorkshopScreen
 fun DashboardScreen(
     orders: List<ServiceOrder>,
     onNavigate: (WorkshopScreen) -> Unit,
-    onFilterSelect: (String) -> Unit
+    onFilterSelect: (String) -> Unit,
+    onGenerateCouponCode: () -> String,
+    onSaveCoupon: suspend (String, String, String, String) -> Unit
 ) {
+    var showCouponDialog by remember { mutableStateOf(false) }
+
     val countNew = orders.count { it.status == "Nueva" }
     val countReview = orders.count { it.status == "En revisión" }
     val countQuoted = orders.count { it.status == "Cotizada" }
@@ -47,6 +52,9 @@ fun DashboardScreen(
             TopAppBar(
                 title = { Text("FMS Taller - Panel Principal", fontWeight = FontWeight.Bold) },
                 actions = {
+                    IconButton(onClick = { showCouponDialog = true }) {
+                        Icon(Icons.Default.CardGiftcard, contentDescription = "Nuevo cupón", tint = Color.White)
+                    }
                     IconButton(onClick = { onNavigate(WorkshopScreen.SETTINGS) }) {
                         Icon(Icons.Default.Settings, contentDescription = "Configuración", tint = Color.White)
                     }
@@ -85,17 +93,31 @@ fun DashboardScreen(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text("Total de Órdenes: ${orders.size}", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Button(
-                        onClick = {
-                            onFilterSelect("Todas")
-                            onNavigate(WorkshopScreen.ORDER_LIST)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF6600)),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Icon(Icons.Default.ListAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Ver Lista Completa de Órdenes")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                onFilterSelect("Todas")
+                                onNavigate(WorkshopScreen.ORDER_LIST)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF6600)),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.ListAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Ver Órdenes", fontSize = 13.sp)
+                        }
+
+                        Button(
+                            onClick = { showCouponDialog = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.White),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.CardGiftcard, contentDescription = null, tint = Color(0xFFFF6600), modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Nuevo Cupón", color = Color(0xFF111111), fontSize = 13.sp)
+                        }
                     }
                 }
             }
@@ -176,6 +198,14 @@ fun DashboardScreen(
                     }
                 }
             }
+        }
+
+        if (showCouponDialog) {
+            NewCouponDialog(
+                onDismiss = { showCouponDialog = false },
+                onGenerateCode = onGenerateCouponCode,
+                onSaveCoupon = onSaveCoupon
+            )
         }
     }
 }

@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.WorkshopPreferences
 import com.example.data.WorkshopRepository
+import com.example.model.Coupon
 import com.example.model.ServiceOrder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,6 +52,24 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
         _workshopWhatsapp.value = whatsapp
         _workshopName.value = name
         _workshopSignature.value = signature
+    }
+
+    fun generateRandomCouponCode(): String {
+        val allowedChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+        return (1..8).map { allowedChars.random() }.joinToString("")
+    }
+
+    suspend fun saveCoupon(codigo: String, titulo: String, descuento: String, urlImagen: String) {
+        val coupon = Coupon(
+            id = "CPN_" + System.currentTimeMillis(),
+            codigo = codigo,
+            titulo = titulo,
+            descuento = descuento,
+            urlImagen = urlImagen,
+            activo = true,
+            fechaCreacion = repository.getCurrentMexicoCityTime()
+        )
+        repository.saveCoupon(coupon)
     }
 
     fun loadOrders() {

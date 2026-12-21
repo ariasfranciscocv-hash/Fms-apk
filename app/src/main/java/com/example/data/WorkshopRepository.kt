@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.util.Log
+import com.example.model.Coupon
 import com.example.model.ServiceOrder
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
@@ -70,6 +71,19 @@ class WorkshopRepository {
             // cleanup if needed
         }
         return success
+    }
+
+    suspend fun saveCoupon(coupon: Coupon): Boolean {
+        val db = firestore ?: throw Exception("Firestore no está disponible. Verifica tu conexión o configuración.")
+        try {
+            db.collection("cupones").document(coupon.id).set(coupon).await()
+            return true
+        } catch (e: Exception) {
+            Log.e("WorkshopRepo", "Error saving coupon: ${e.message}")
+            throw e
+        } finally {
+            // cleanup if needed
+        }
     }
 
     private fun getFallbackMockOrders(): List<ServiceOrder> {
