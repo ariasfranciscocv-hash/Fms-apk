@@ -11,12 +11,12 @@ import com.google.firebase.firestore.ServerTimestamp
 data class Coupon(
     @DocumentId val id: String = "",
     val userId: String = "",
-    val codigo: String = "",
     val titulo: String = "",
     val descuento: String = "",
-    val urlImagen: String = "",
+    val codigo: String = "",
+    val imagenUrl: String = "",
     val activo: Boolean = true,
-    val fechaCreacion: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val fechaCreacion: Timestamp? = null,
+    val fechaVencimiento: String = "",
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

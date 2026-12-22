@@ -151,14 +151,21 @@ class WorkshopViewModel(
         return (1..8).map { allowedChars.random() }.joinToString("")
     }
 
-    suspend fun saveCoupon(codigo: String, titulo: String, descuento: String, urlImagen: String) {
+    suspend fun saveCoupon(
+        codigo: String,
+        titulo: String,
+        descuento: String,
+        imagenUrl: String,
+        fechaVencimiento: String = ""
+    ) {
         val couponId = "CPN_" + System.currentTimeMillis()
         repository.saveCoupon(
             couponId = couponId,
             codigo = codigo,
             titulo = titulo,
             descuento = descuento,
-            urlImagen = urlImagen
+            imagenUrl = imagenUrl,
+            fechaVencimiento = fechaVencimiento
         ).getOrThrow()
     }
 

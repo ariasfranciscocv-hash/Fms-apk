@@ -44,7 +44,7 @@ fun DashboardScreen(
     onNavigate: (WorkshopScreen) -> Unit,
     onFilterSelect: (String) -> Unit,
     onGenerateCouponCode: () -> String,
-    onSaveCoupon: suspend (String, String, String, String) -> Unit,
+    onSaveCoupon: suspend (codigo: String, titulo: String, descuento: String, imagenUrl: String, fechaVencimiento: String) -> Unit,
     onSignOut: () -> Unit
 ) {
     var showCouponDialog by remember { mutableStateOf(false) }

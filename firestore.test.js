@@ -43,13 +43,12 @@ function validCouponPayload(uid, overrides = {}) {
   const past = new Date(Date.now() - 5000);
   return {
     userId: uid,
-    codigo: "FMS20OFF",
-    titulo: "20% en afinación",
-    descuento: "20% OFF",
-    urlImagen: "",
+    titulo: "15% en Servicio Mayor",
+    descuento: "15%",
+    codigo: "FMS15",
+    imagenUrl: "",
     activo: true,
-    fechaCreacion: "22/12/2026 11:45",
-    createdAt: past,
+    fechaCreacion: past,
     updatedAt: past,
     ...overrides,
   };
@@ -159,36 +158,78 @@ test("ServiceOrder: owner create, partial update, filtered list, and cross-user 
   );
 });
 
-test("Coupon: owner create, filtered list, validation, and cross-user denial", async () => {
+test("Coupon: shared schema, optional fechaVencimiento, active client read, and inactive denial", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
 
+  // Active coupon without fechaVencimiento succeeds
   await assertSucceeds(
     aliceDb.collection("cupones").doc("CPN_1001").set(validCouponPayload(ALICE_UID))
   );
 
+  // Active coupon with string fechaVencimiento succeeds
+  await assertSucceeds(
+    aliceDb.collection("cupones").doc("CPN_1004").set(
+      validCouponPayload(ALICE_UID, { fechaVencimiento: "31/12/2026" })
+    )
+  );
+
+  // Inactive coupon with Timestamp fechaVencimiento succeeds for owner
+  await assertSucceeds(
+    aliceDb.collection("cupones").doc("CPN_1005").set(
+      validCouponPayload(ALICE_UID, {
+        activo: false,
+        fechaVencimiento: new Date(Date.now() + 86400000),
+      })
+    )
+  );
+
+  // FMS Taller non-admin owner query succeeds
   await assertSucceeds(
     aliceDb.collection("cupones").where("userId", "==", ALICE_UID).get()
   );
 
-  await assertFails(aliceDb.collection("cupones").get());
-  await assertFails(bobDb.collection("cupones").doc("CPN_1001").get());
+  // FMS Cliente query for active coupons succeeds for another signed-in user
+  await assertSucceeds(
+    bobDb.collection("cupones").where("activo", "==", true).get()
+  );
 
-  // Tampered future timestamp rejected
+  // Unfiltered list still denied for non-admins
+  await assertFails(aliceDb.collection("cupones").get());
+
+  // Inactive coupon denied to non-owner; mutation of owner coupon denied
+  await assertFails(bobDb.collection("cupones").doc("CPN_1005").get());
+  await assertFails(
+    bobDb.collection("cupones").doc("CPN_1001").update({
+      titulo: "Hack",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Owner can update allowed fields including fechaVencimiento
+  await assertSucceeds(
+    aliceDb.collection("cupones").doc("CPN_1001").update({
+      titulo: "20% en Servicio Mayor",
+      fechaVencimiento: "15/01/2027",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Tampered future fechaCreacion rejected
   await assertFails(
     aliceDb.collection("cupones").doc("CPN_1002").set(
       validCouponPayload(ALICE_UID, {
-        createdAt: new Date(Date.now() + 60000),
+        fechaCreacion: new Date(Date.now() + 60000),
         updatedAt: new Date(Date.now() + 60000),
       })
     )
   );
 
-  // Shadow field rejected
+  // Legacy field urlImagen / shadow field rejected on new writes
   await assertFails(
     aliceDb.collection("cupones").doc("CPN_1003").set({
       ...validCouponPayload(ALICE_UID),
-      extraField: "hack",
+      urlImagen: "https://example.com/old.jpg",
     })
   );
 });

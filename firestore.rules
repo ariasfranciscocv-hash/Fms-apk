@@ -59,13 +59,18 @@ service cloud.firestore {
 
     function isValidCoupon(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-        data.codigo is string && data.codigo.size() >= 1 && data.codigo.size() <= 20 &&
         data.titulo is string && data.titulo.size() >= 1 && data.titulo.size() <= 120 &&
         data.descuento is string && data.descuento.size() >= 1 && data.descuento.size() <= 60 &&
-        data.urlImagen is string && data.urlImagen.size() <= 2000 &&
+        data.codigo is string && data.codigo.size() >= 1 && data.codigo.size() <= 20 &&
+        data.imagenUrl is string && data.imagenUrl.size() <= 2000 &&
         data.activo is bool &&
-        data.fechaCreacion is string && data.fechaCreacion.size() >= 1 && data.fechaCreacion.size() <= 40 &&
-        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.fechaCreacion is timestamp && data.fechaCreacion <= request.time &&
+        (
+          !('fechaVencimiento' in data) ||
+          data.fechaVencimiento == null ||
+          (data.fechaVencimiento is string && data.fechaVencimiento.size() <= 40) ||
+          data.fechaVencimiento is timestamp
+        ) &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
@@ -119,23 +124,23 @@ service cloud.firestore {
         (existing().userId == request.auth.uid || isAdmin());
     }
 
-    // Cupones promocionales
+    // Cupones promocionales (esquema compartido FMS Taller / FMS Cliente)
     match /cupones/{couponId} {
       allow get: if isSignedIn() && isValidId(couponId) &&
-        (existing().userId == request.auth.uid || isAdmin());
+        (existing().activo == true || existing().userId == request.auth.uid || isAdmin());
 
       allow list: if isSignedIn() &&
-        (resource.data.userId == request.auth.uid || isAdmin());
+        (resource.data.activo == true || resource.data.userId == request.auth.uid || isAdmin());
 
       allow create: if isSignedIn() &&
         isValidId(couponId) &&
         incoming().keys().hasAll([
-          'userId', 'codigo', 'titulo', 'descuento', 'urlImagen',
-          'activo', 'fechaCreacion', 'createdAt', 'updatedAt'
+          'userId', 'titulo', 'descuento', 'codigo', 'imagenUrl',
+          'activo', 'fechaCreacion', 'updatedAt'
         ]) &&
         incoming().keys().hasOnly([
-          'userId', 'codigo', 'titulo', 'descuento', 'urlImagen',
-          'activo', 'fechaCreacion', 'createdAt', 'updatedAt'
+          'userId', 'titulo', 'descuento', 'codigo', 'imagenUrl',
+          'activo', 'fechaCreacion', 'fechaVencimiento', 'updatedAt'
         ]) &&
         incoming().userId == request.auth.uid &&
         isValidCoupon(incoming());
@@ -144,13 +149,13 @@ service cloud.firestore {
         isValidId(couponId) &&
         isValidCoupon(incoming()) &&
         incoming().userId == existing().userId &&
-        incoming().createdAt == existing().createdAt &&
+        incoming().fechaCreacion == existing().fechaCreacion &&
         (
           isAdmin() ||
           (
             existing().userId == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'titulo', 'descuento', 'urlImagen', 'activo', 'updatedAt'
+              'titulo', 'descuento', 'imagenUrl', 'activo', 'fechaVencimiento', 'updatedAt'
             ])
           )
         );

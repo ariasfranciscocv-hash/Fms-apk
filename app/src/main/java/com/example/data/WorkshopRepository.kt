@@ -6,6 +6,7 @@ import com.example.auth.AdminConfig
 import com.example.model.Coupon
 import com.example.model.ServiceOrder
 import com.google.firebase.Firebase
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -113,15 +114,12 @@ class WorkshopRepository(private val db: FirebaseFirestore) {
                 .map { snapshot ->
                     snapshot.documents.mapNotNull { doc ->
                         try {
-                            doc.toObject(
-                                Coupon::class.java,
-                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                            )
+                            doc.toCouponSafe()
                         } catch (e: Exception) {
                             handleFirestoreError(e, OperationType.GET, doc.reference.path)
                             null
                         }
-                    }.sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+                    }.sortedByDescending { it.fechaCreacion?.toDate()?.time ?: 0L }
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -215,12 +213,56 @@ class WorkshopRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    private fun formatMexicoCityDate(timestamp: Timestamp): String {
+        return try {
+            val sdf = SimpleDateFormat("dd/MM/yyyy", Locale("es", "MX"))
+            sdf.timeZone = TimeZone.getTimeZone("America/Mexico_City")
+            sdf.format(timestamp.toDate())
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun DocumentSnapshot.toCouponSafe(): Coupon {
+        val rawFechaCreacion = get("fechaCreacion", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        val rawCreatedAt = get("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        val parsedFechaCreacion: Timestamp? = when (rawFechaCreacion) {
+            is Timestamp -> rawFechaCreacion
+            else -> rawCreatedAt as? Timestamp
+        }
+
+        val rawVencimiento = get("fechaVencimiento")
+        val parsedVencimiento: String = when (rawVencimiento) {
+            is String -> rawVencimiento
+            is Timestamp -> formatMexicoCityDate(rawVencimiento)
+            else -> ""
+        }
+
+        val parsedImagenUrl = (get("imagenUrl") as? String)
+            ?: (get("urlImagen") as? String)
+            ?: ""
+
+        return Coupon(
+            id = id,
+            userId = getString("userId").orEmpty(),
+            titulo = getString("titulo").orEmpty(),
+            descuento = getString("descuento").orEmpty(),
+            codigo = getString("codigo").orEmpty(),
+            imagenUrl = parsedImagenUrl,
+            activo = getBoolean("activo") ?: true,
+            fechaCreacion = parsedFechaCreacion,
+            fechaVencimiento = parsedVencimiento,
+            updatedAt = get("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) as? Timestamp
+        )
+    }
+
     suspend fun saveCoupon(
         couponId: String,
         codigo: String,
         titulo: String,
         descuento: String,
-        urlImagen: String
+        imagenUrl: String,
+        fechaVencimiento: String = ""
     ): Result<Unit> {
         var docPath = "$couponsCollection/$couponId"
         return try {
@@ -228,23 +270,26 @@ class WorkshopRepository(private val db: FirebaseFirestore) {
             val safeCodigo = codigo.trim().uppercase().take(20)
             val safeTitulo = titulo.trim().take(120)
             val safeDescuento = descuento.trim().take(60)
-            val safeUrl = urlImagen.trim().take(2000)
+            val safeImagenUrl = imagenUrl.trim().take(2000)
+            val safeVencimiento = fechaVencimiento.trim().take(40)
             require(safeCodigo.isNotEmpty() && safeTitulo.isNotEmpty() && safeDescuento.isNotEmpty()) {
                 "Completa el código, título y descuento del cupón."
             }
             val docRef = db.collection(couponsCollection).document(couponId)
             docPath = docRef.path
-            val payload = mapOf(
+            val payload = mutableMapOf<String, Any>(
                 "userId" to uid,
-                "codigo" to safeCodigo,
                 "titulo" to safeTitulo,
                 "descuento" to safeDescuento,
-                "urlImagen" to safeUrl,
+                "codigo" to safeCodigo,
+                "imagenUrl" to safeImagenUrl,
                 "activo" to true,
-                "fechaCreacion" to getCurrentMexicoCityTime(),
-                "createdAt" to FieldValue.serverTimestamp(),
+                "fechaCreacion" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
+            if (safeVencimiento.isNotEmpty()) {
+                payload["fechaVencimiento"] = safeVencimiento
+            }
             docRef.set(payload).await()
             Result.success(Unit)
         } catch (e: CancellationException) {

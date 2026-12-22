@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 fun NewCouponDialog(
     onDismiss: () -> Unit,
     onGenerateCode: () -> String,
-    onSaveCoupon: suspend (String, String, String, String) -> Unit
+    onSaveCoupon: suspend (codigo: String, titulo: String, descuento: String, imagenUrl: String, fechaVencimiento: String) -> Unit
 ) {
     val context = LocalContext.current
     val clipboardManager: ClipboardManager = LocalClipboardManager.current
@@ -52,6 +52,7 @@ fun NewCouponDialog(
     var titulo by remember { mutableStateOf("") }
     var descuento by remember { mutableStateOf("") }
     var codigo by remember { mutableStateOf(onGenerateCode()) }
+    var fechaVencimiento by remember { mutableStateOf("") }
     var imageUri by remember { mutableStateOf<Uri?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     var errorDialogMessage by remember { mutableStateOf<String?>(null) }
@@ -101,6 +102,20 @@ fun NewCouponDialog(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp),
                     enabled = !isLoading
+                )
+
+                // Optional expiration date field
+                OutlinedTextField(
+                    value = fechaVencimiento,
+                    onValueChange = { fechaVencimiento = it },
+                    label = { Text("Fecha de vencimiento (opcional)") },
+                    placeholder = { Text("Ej. 31/12/2026") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("coupon_expiration_input"),
+                    shape = RoundedCornerShape(8.dp),
+                    enabled = !isLoading,
+                    singleLine = true
                 )
 
                 // Code generation field
@@ -219,7 +234,13 @@ fun NewCouponDialog(
                             isLoading = true
                             scope.launch {
                                 try {
-                                    onSaveCoupon(codigo, titulo, descuento, imageUri?.toString() ?: "")
+                                    onSaveCoupon(
+                                        codigo,
+                                        titulo,
+                                        descuento,
+                                        imageUri?.toString() ?: "",
+                                        fechaVencimiento.trim()
+                                    )
                                     Toast.makeText(context, "¡Cupón guardado exitosamente!", Toast.LENGTH_SHORT).show()
                                     onDismiss()
                                 } catch (e: CancellationException) {

@@ -84,16 +84,12 @@
     },
     "Coupon": {
       "title": "Coupon",
-      "description": "Cupón promocional creado desde FMS Taller.",
+      "description": "Cupón promocional compartido entre FMS Taller y FMS Cliente.",
       "type": "object",
       "properties": {
         "userId": {
           "type": "string",
-          "description": "UID del usuario autenticado que creó el cupón."
-        },
-        "codigo": {
-          "type": "string",
-          "description": "Código alfanumérico único del cupón."
+          "description": "UID del usuario autenticado propietario del cupón."
         },
         "titulo": {
           "type": "string",
@@ -101,24 +97,28 @@
         },
         "descuento": {
           "type": "string",
-          "description": "Valor o descripción del descuento."
+          "description": "Valor o descripción del descuento (ej. 15% o 10%)."
         },
-        "urlImagen": {
+        "codigo": {
           "type": "string",
-          "description": "URL o URI de la imagen promocional."
+          "description": "Código alfanumérico único del cupón."
+        },
+        "imagenUrl": {
+          "type": "string",
+          "description": "URL pública de la imagen promocional (cadena vacía si no hay imagen)."
         },
         "activo": {
           "type": "boolean",
-          "description": "Indica si el cupón está vigente."
+          "description": "true para cupones visibles al cliente, false para ocultarlos."
         },
         "fechaCreacion": {
           "type": "string",
-          "description": "Fecha y hora de creación (America/Mexico_City)."
-        },
-        "createdAt": {
-          "type": "string",
           "format": "date-time",
-          "description": "Timestamp del servidor (FieldValue.serverTimestamp()) al crear."
+          "description": "Timestamp del servidor (FieldValue.serverTimestamp()) al crear el cupón."
+        },
+        "fechaVencimiento": {
+          "type": "string",
+          "description": "Fecha límite de vigencia (opcional, String o Timestamp)."
         },
         "updatedAt": {
           "type": "string",
@@ -128,13 +128,12 @@
       },
       "required": [
         "userId",
-        "codigo",
         "titulo",
         "descuento",
-        "urlImagen",
+        "codigo",
+        "imagenUrl",
         "activo",
         "fechaCreacion",
-        "createdAt",
         "updatedAt"
       ]
     },

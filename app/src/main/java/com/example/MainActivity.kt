@@ -159,8 +159,8 @@ private fun WorkshopApp(
             onNavigate = { viewModel.setScreen(it) },
             onFilterSelect = { viewModel.setStatusFilter(it) },
             onGenerateCouponCode = { viewModel.generateRandomCouponCode() },
-            onSaveCoupon = { code, title, discount, img ->
-                viewModel.saveCoupon(code, title, discount, img)
+            onSaveCoupon = { code, title, discount, imagenUrl, fechaVencimiento ->
+                viewModel.saveCoupon(code, title, discount, imagenUrl, fechaVencimiento)
             },
             onSignOut = performSignOut
         )
@@ -194,8 +194,8 @@ private fun WorkshopApp(
                 onNavigate = { viewModel.setScreen(it) },
                 onFilterSelect = { viewModel.setStatusFilter(it) },
                 onGenerateCouponCode = { viewModel.generateRandomCouponCode() },
-                onSaveCoupon = { code, title, discount, img ->
-                    viewModel.saveCoupon(code, title, discount, img)
+                onSaveCoupon = { code, title, discount, imagenUrl, fechaVencimiento ->
+                    viewModel.saveCoupon(code, title, discount, imagenUrl, fechaVencimiento)
                 },
                 onSignOut = performSignOut
             )
