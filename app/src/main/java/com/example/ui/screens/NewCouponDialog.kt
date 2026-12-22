@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
@@ -26,12 +27,16 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.rememberAsyncImagePainter
+import com.google.firebase.FirebaseException
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -49,6 +54,7 @@ fun NewCouponDialog(
     var codigo by remember { mutableStateOf(onGenerateCode()) }
     var imageUri by remember { mutableStateOf<Uri?>(null) }
     var isLoading by remember { mutableStateOf(false) }
+    var errorDialogMessage by remember { mutableStateOf<String?>(null) }
 
     val launcher = rememberLauncherForActivityResult(contract = ActivityResultContracts.GetContent()) { uri ->
         imageUri = uri
@@ -216,20 +222,74 @@ fun NewCouponDialog(
                                     onSaveCoupon(codigo, titulo, descuento, imageUri?.toString() ?: "")
                                     Toast.makeText(context, "¡Cupón guardado exitosamente!", Toast.LENGTH_SHORT).show()
                                     onDismiss()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: FirebaseFirestoreException) {
+                                    errorDialogMessage = buildString {
+                                        appendLine("Código de error: ${e.code}")
+                                        appendLine()
+                                        appendLine("Mensaje completo:")
+                                        append(e.message ?: "(sin mensaje)")
+                                    }
+                                } catch (e: FirebaseException) {
+                                    errorDialogMessage = buildString {
+                                        appendLine("Error de Firebase (${e::class.java.simpleName})")
+                                        appendLine()
+                                        appendLine("Mensaje completo:")
+                                        append(e.message ?: e.toString())
+                                    }
                                 } catch (e: Exception) {
-                                    Toast.makeText(context, "Error al guardar cupón: ${e.localizedMessage ?: e.message}", Toast.LENGTH_LONG).show()
+                                    errorDialogMessage = e.toString()
+                                } finally {
+                                    isLoading = false
                                 }
-                                isLoading = false
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF6600)),
                         shape = RoundedCornerShape(8.dp),
-                        enabled = !isLoading
+                        enabled = !isLoading,
+                        modifier = Modifier.testTag("save_coupon_button")
                     ) {
                         Text("Guardar cupón", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
+    }
+
+    errorDialogMessage?.let { fullError ->
+        AlertDialog(
+            onDismissRequest = { errorDialogMessage = null },
+            title = {
+                Text(
+                    text = "Error al guardar cupón",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text = fullError,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { errorDialogMessage = null },
+                    modifier = Modifier.testTag("error_dialog_close_button")
+                ) {
+                    Text("Cerrar")
+                }
+            }
+        )
     }
 }

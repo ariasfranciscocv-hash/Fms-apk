@@ -10,11 +10,16 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-class WorkshopRepository {
+class WorkshopRepository(private val databaseId: String) {
+    private fun getFirestoreOrThrow(): FirebaseFirestore {
+        return FirebaseFirestore.getInstance(databaseId)
+    }
+
     private val firestore: FirebaseFirestore?
         get() = try {
-            FirebaseFirestore.getInstance()
+            getFirestoreOrThrow()
         } catch (e: Exception) {
+            Log.e("WorkshopRepo", "Error initializing Firestore ($databaseId): ${e.message}", e)
             null
         }
 
@@ -74,12 +79,14 @@ class WorkshopRepository {
     }
 
     suspend fun saveCoupon(coupon: Coupon): Boolean {
-        val db = firestore ?: throw Exception("Firestore no está disponible. Verifica tu conexión o configuración.")
-        try {
+        return try {
+            val db = getFirestoreOrThrow()
             db.collection("cupones").document(coupon.id).set(coupon).await()
-            return true
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.e("WorkshopRepo", "Error saving coupon: ${e.message}")
+            Log.e("WorkshopRepo", "Error saving coupon: $e", e)
             throw e
         } finally {
             // cleanup if needed

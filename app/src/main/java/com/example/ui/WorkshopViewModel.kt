@@ -3,6 +3,7 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.R
 import com.example.data.WorkshopPreferences
 import com.example.data.WorkshopRepository
 import com.example.model.Coupon
@@ -14,7 +15,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class WorkshopViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = WorkshopRepository()
+    private val repository = WorkshopRepository(
+        databaseId = application.getString(R.string.firestore_database_id)
+    )
     private val preferences = WorkshopPreferences(application)
 
     private val _orders = MutableStateFlow<List<ServiceOrder>>(emptyList())
