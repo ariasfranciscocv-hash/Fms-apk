@@ -1,0 +1,181 @@
+{
+  "entities": {
+    "ServiceOrder": {
+      "title": "ServiceOrder",
+      "description": "Orden de servicio o diagnóstico automotriz registrada en el taller.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID del usuario autenticado que creó la orden."
+        },
+        "clientName": {
+          "type": "string",
+          "description": "Nombre completo del cliente."
+        },
+        "clientPhone": {
+          "type": "string",
+          "description": "Teléfono o WhatsApp de contacto del cliente."
+        },
+        "vehicleInfo": {
+          "type": "string",
+          "description": "Marca, modelo, año y color del vehículo."
+        },
+        "category": {
+          "type": "string",
+          "description": "Categoría del servicio o diagnóstico."
+        },
+        "faultOrService": {
+          "type": "string",
+          "description": "Descripción de la falla o servicio solicitado."
+        },
+        "date": {
+          "type": "string",
+          "description": "Fecha y hora en formato dd/MM/yyyy HH:mm (America/Mexico_City)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Nueva", "En revisión", "Cotizada", "En reparación", "Lista", "Entregada"],
+          "description": "Estado actual de la orden en el taller."
+        },
+        "diagnosis": {
+          "type": "string",
+          "description": "Diagnóstico técnico del taller."
+        },
+        "quoteAmount": {
+          "type": "number",
+          "description": "Monto estimado de la cotización en MXN."
+        },
+        "internalNotes": {
+          "type": "string",
+          "description": "Notas internas del personal del taller."
+        },
+        "photos": {
+          "type": "array",
+          "description": "Lista acotada (máx. 10) de URLs/URIs de fotos."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor (FieldValue.serverTimestamp()) al crear."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor (FieldValue.serverTimestamp()) al actualizar."
+        }
+      },
+      "required": [
+        "userId",
+        "clientName",
+        "clientPhone",
+        "vehicleInfo",
+        "category",
+        "faultOrService",
+        "date",
+        "status",
+        "diagnosis",
+        "quoteAmount",
+        "internalNotes",
+        "photos",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Cupón promocional creado desde FMS Taller.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID del usuario autenticado que creó el cupón."
+        },
+        "codigo": {
+          "type": "string",
+          "description": "Código alfanumérico único del cupón."
+        },
+        "titulo": {
+          "type": "string",
+          "description": "Título o descripción corta de la promoción."
+        },
+        "descuento": {
+          "type": "string",
+          "description": "Valor o descripción del descuento."
+        },
+        "urlImagen": {
+          "type": "string",
+          "description": "URL o URI de la imagen promocional."
+        },
+        "activo": {
+          "type": "boolean",
+          "description": "Indica si el cupón está vigente."
+        },
+        "fechaCreacion": {
+          "type": "string",
+          "description": "Fecha y hora de creación (America/Mexico_City)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor (FieldValue.serverTimestamp()) al crear."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor (FieldValue.serverTimestamp()) al actualizar."
+        }
+      },
+      "required": [
+        "userId",
+        "codigo",
+        "titulo",
+        "descuento",
+        "urlImagen",
+        "activo",
+        "fechaCreacion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkshopConfig": {
+      "title": "WorkshopConfig",
+      "description": "Configuración general del taller (número de WhatsApp, nombre y firma).",
+      "type": "object",
+      "properties": {
+        "numeroActivo": {
+          "type": "string",
+          "description": "Número de WhatsApp oficial del taller con código de país."
+        },
+        "nombreTaller": {
+          "type": "string",
+          "description": "Nombre comercial del taller."
+        },
+        "firma": {
+          "type": "string",
+          "description": "Firma o mensaje base para actualizaciones de WhatsApp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor (FieldValue.serverTimestamp()) al actualizar."
+        }
+      },
+      "required": ["numeroActivo", "nombreTaller", "firma", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/solicitudes/{orderId}": {
+      "schema": { "$ref": "#/entities/ServiceOrder" },
+      "description": "Órdenes de servicio del taller aisladas por propietario o administrador."
+    },
+    "/cupones/{couponId}": {
+      "schema": { "$ref": "#/entities/Coupon" },
+      "description": "Cupones promocionales creados desde el taller."
+    },
+    "/configuracion/{configId}": {
+      "schema": { "$ref": "#/entities/WorkshopConfig" },
+      "description": "Configuración global del taller (ej. documento whatsapp)."
+    }
+  }
+}

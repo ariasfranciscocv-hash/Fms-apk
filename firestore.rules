@@ -1,19 +1,183 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
     function isAdmin() {
-      return request.auth != null && 
-        (request.auth.token.email == 'arias.francisco.cv@gmail.com' || 
-         request.auth.token.email == 'aenriquezcampod@gmail.com');
+      return isSignedIn() && (
+        request.auth.uid == '7aFXbgvVxbXXusy6vRWcnl1otSa2' ||
+        request.auth.uid == 'VWxKPykS4jQfQvgYxhnxy9n8ciu1' ||
+        (
+          'email_verified' in request.auth.token &&
+          request.auth.token.email_verified == true &&
+          'email' in request.auth.token &&
+          (
+            request.auth.token.email == 'arias.francisco.cv@gmail.com' ||
+            request.auth.token.email == 'aenriquezcampod@gmail.com'
+          )
+        )
+      );
     }
 
-    match /configuracion/{document} {
-      allow read: if true;
-      allow write: if isAdmin();
+    function isValidServiceOrder(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+        data.clientPhone is string && data.clientPhone.size() >= 1 && data.clientPhone.size() <= 30 &&
+        data.vehicleInfo is string && data.vehicleInfo.size() >= 1 && data.vehicleInfo.size() <= 200 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.faultOrService is string && data.faultOrService.size() <= 1000 &&
+        data.date is string && data.date.size() >= 1 && data.date.size() <= 40 &&
+        data.status in ['Nueva', 'En revisión', 'Cotizada', 'En reparación', 'Lista', 'Entregada'] &&
+        data.diagnosis is string && data.diagnosis.size() <= 2000 &&
+        (data.quoteAmount is int || data.quoteAmount is float) &&
+        data.quoteAmount >= 0 && data.quoteAmount <= 10000000 &&
+        data.internalNotes is string && data.internalNotes.size() <= 2000 &&
+        data.photos is list && data.photos.size() <= 10 &&
+        (data.photos.size() == 0 || data.photos[0] is string) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
-    match /solicitudes/{document} {
-      allow read, write: if true;
+    function isValidCoupon(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.codigo is string && data.codigo.size() >= 1 && data.codigo.size() <= 20 &&
+        data.titulo is string && data.titulo.size() >= 1 && data.titulo.size() <= 120 &&
+        data.descuento is string && data.descuento.size() >= 1 && data.descuento.size() <= 60 &&
+        data.urlImagen is string && data.urlImagen.size() <= 2000 &&
+        data.activo is bool &&
+        data.fechaCreacion is string && data.fechaCreacion.size() >= 1 && data.fechaCreacion.size() <= 40 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidConfig(data) {
+      return data.numeroActivo is string && data.numeroActivo.size() >= 1 && data.numeroActivo.size() <= 30 &&
+        data.nombreTaller is string && data.nombreTaller.size() >= 1 && data.nombreTaller.size() <= 120 &&
+        data.firma is string && data.firma.size() <= 500 &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Órdenes de servicio
+    match /solicitudes/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) &&
+        (existing().userId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn() &&
+        (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+        isValidId(orderId) &&
+        incoming().keys().hasAll([
+          'userId', 'clientName', 'clientPhone', 'vehicleInfo', 'category',
+          'faultOrService', 'date', 'status', 'diagnosis', 'quoteAmount',
+          'internalNotes', 'photos', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'clientName', 'clientPhone', 'vehicleInfo', 'category',
+          'faultOrService', 'date', 'status', 'diagnosis', 'quoteAmount',
+          'internalNotes', 'photos', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().userId == request.auth.uid &&
+        isValidServiceOrder(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(orderId) &&
+        isValidServiceOrder(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            existing().status != 'Entregada' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'diagnosis', 'quoteAmount', 'internalNotes', 'photos', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(orderId) &&
+        (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // Cupones promocionales
+    match /cupones/{couponId} {
+      allow get: if isSignedIn() && isValidId(couponId) &&
+        (existing().userId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn() &&
+        (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+        isValidId(couponId) &&
+        incoming().keys().hasAll([
+          'userId', 'codigo', 'titulo', 'descuento', 'urlImagen',
+          'activo', 'fechaCreacion', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'codigo', 'titulo', 'descuento', 'urlImagen',
+          'activo', 'fechaCreacion', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().userId == request.auth.uid &&
+        isValidCoupon(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(couponId) &&
+        isValidCoupon(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'titulo', 'descuento', 'urlImagen', 'activo', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(couponId) &&
+        (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // Configuración global del taller
+    match /configuracion/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidId(configId) &&
+        incoming().keys().hasAll(['numeroActivo', 'nombreTaller', 'firma', 'updatedAt']) &&
+        incoming().keys().hasOnly(['numeroActivo', 'nombreTaller', 'firma', 'updatedAt']) &&
+        isValidConfig(incoming());
+
+      allow update: if isAdmin() &&
+        isValidId(configId) &&
+        isValidConfig(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'numeroActivo', 'nombreTaller', 'firma', 'updatedAt'
+        ]);
+
+      allow delete: if false;
     }
   }
 }

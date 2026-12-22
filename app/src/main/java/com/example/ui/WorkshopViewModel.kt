@@ -1,27 +1,70 @@
 package com.example.ui
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.R
+import com.example.auth.AdminConfig
 import com.example.data.WorkshopPreferences
 import com.example.data.WorkshopRepository
 import com.example.model.Coupon
 import com.example.model.ServiceOrder
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class WorkshopViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = WorkshopRepository(
-        databaseId = application.getString(R.string.firestore_database_id)
-    )
-    private val preferences = WorkshopPreferences(application)
+sealed interface UiState<out T> {
+    data object Loading : UiState<Nothing>
+    data class Success<T>(val data: T) : UiState<T>
+    data class Error(val message: String) : UiState<Nothing>
+}
 
-    private val _orders = MutableStateFlow<List<ServiceOrder>>(emptyList())
-    val orders: StateFlow<List<ServiceOrder>> = _orders.asStateFlow()
+class WorkshopViewModel(
+    private val repository: WorkshopRepository,
+    private val preferences: WorkshopPreferences,
+    val currentUserId: String,
+    val currentUserEmail: String?,
+    val isEmailVerified: Boolean
+) : ViewModel() {
+
+    val isAdminUser: Boolean = AdminConfig.isAdmin(currentUserId, currentUserEmail, isEmailVerified)
+
+    val ordersState: StateFlow<UiState<List<ServiceOrder>>> = repository.observeOrders()
+        .map<List<ServiceOrder>, UiState<List<ServiceOrder>>> { UiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val rootError = firestoreError ?: error
+            emit(UiState.Error(rootError.message ?: "Error al observar órdenes en Firestore."))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = UiState.Loading
+        )
+
+    val couponsState: StateFlow<UiState<List<Coupon>>> = repository.observeCoupons()
+        .map<List<Coupon>, UiState<List<Coupon>>> { UiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val rootError = firestoreError ?: error
+            emit(UiState.Error(rootError.message ?: "Error al observar cupones en Firestore."))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = UiState.Loading
+        )
 
     private val _selectedOrder = MutableStateFlow<ServiceOrder?>(null)
     val selectedOrder: StateFlow<ServiceOrder?> = _selectedOrder.asStateFlow()
@@ -44,8 +87,43 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
     private val _workshopSignature = MutableStateFlow(preferences.workshopSignature)
     val workshopSignature: StateFlow<String> = _workshopSignature.asStateFlow()
 
+    private val _operationMessage = MutableStateFlow<String?>(null)
+    val operationMessage: StateFlow<String?> = _operationMessage.asStateFlow()
+
     init {
-        loadOrders()
+        syncConfigFromCloud()
+    }
+
+    private fun syncConfigFromCloud() {
+        viewModelScope.launch {
+            try {
+                val result = repository.fetchWorkshopConfig()
+                result.onSuccess { cloudConfig ->
+                    if (cloudConfig != null) {
+                        if (cloudConfig.numeroActivo.isNotBlank()) {
+                            preferences.workshopWhatsapp = cloudConfig.numeroActivo
+                            _workshopWhatsapp.value = cloudConfig.numeroActivo
+                        }
+                        if (cloudConfig.nombreTaller.isNotBlank()) {
+                            preferences.workshopName = cloudConfig.nombreTaller
+                            _workshopName.value = cloudConfig.nombreTaller
+                        }
+                        if (cloudConfig.firma.isNotBlank()) {
+                            preferences.workshopSignature = cloudConfig.firma
+                            _workshopSignature.value = cloudConfig.firma
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Local preferences remain active if cloud config is absent/unreachable
+            }
+        }
+    }
+
+    fun clearOperationMessage() {
+        _operationMessage.value = null
     }
 
     fun saveWorkshopSettings(whatsapp: String, name: String, signature: String) {
@@ -55,6 +133,17 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
         _workshopWhatsapp.value = whatsapp
         _workshopName.value = name
         _workshopSignature.value = signature
+
+        if (isAdminUser) {
+            viewModelScope.launch {
+                val result = repository.saveWorkshopConfig(whatsapp, name, signature)
+                result.onFailure { error ->
+                    _operationMessage.value = "Guardado localmente. Error al sincronizar en nube: ${error.message}"
+                }.onSuccess {
+                    _operationMessage.value = "Configuración guardada localmente y en Firestore."
+                }
+            }
+        }
     }
 
     fun generateRandomCouponCode(): String {
@@ -63,27 +152,14 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
     }
 
     suspend fun saveCoupon(codigo: String, titulo: String, descuento: String, urlImagen: String) {
-        val coupon = Coupon(
-            id = "CPN_" + System.currentTimeMillis(),
+        val couponId = "CPN_" + System.currentTimeMillis()
+        repository.saveCoupon(
+            couponId = couponId,
             codigo = codigo,
             titulo = titulo,
             descuento = descuento,
-            urlImagen = urlImagen,
-            activo = true,
-            fechaCreacion = repository.getCurrentMexicoCityTime()
-        )
-        repository.saveCoupon(coupon)
-    }
-
-    fun loadOrders() {
-        viewModelScope.launch {
-            try {
-                val fetched = repository.fetchOrders()
-                _orders.value = fetched
-            } catch (e: Exception) {
-                // Keep existing or fallback
-            }
-        }
+            urlImagen = urlImagen
+        ).getOrThrow()
     }
 
     fun setScreen(screen: WorkshopScreen) {
@@ -113,27 +189,26 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
         internalNotes: String
     ) {
         viewModelScope.launch {
-            try {
-                val updatedList = _orders.value.map { order ->
-                    if (order.id == orderId) {
-                        val updated = order.copy(
+            val result = repository.updateOrderDetails(
+                orderId = orderId,
+                newStatus = newStatus,
+                diagnosis = diagnosis,
+                quoteAmount = quoteAmount,
+                internalNotes = internalNotes
+            )
+            result.onFailure { error ->
+                _operationMessage.value = "Error al actualizar orden: ${error.message}"
+            }.onSuccess {
+                _selectedOrder.value = _selectedOrder.value?.let { current ->
+                    if (current.id == orderId) {
+                        current.copy(
                             status = newStatus,
                             diagnosis = diagnosis,
                             quoteAmount = quoteAmount,
                             internalNotes = internalNotes
                         )
-                        viewModelScope.launch { repository.updateOrder(updated) }
-                        updated
-                    } else {
-                        order
-                    }
+                    } else current
                 }
-                _orders.value = updatedList
-                if (_selectedOrder.value?.id == orderId) {
-                    _selectedOrder.value = updatedList.find { it.id == orderId }
-                }
-            } catch (e: Exception) {
-                // handle error
             }
         }
     }
@@ -146,34 +221,20 @@ class WorkshopViewModel(application: Application) : AndroidViewModel(application
         faultOrService: String
     ) {
         viewModelScope.launch {
-            try {
-                val prefix = if (category.contains("Diagnóstico", true)) "FMS-DX-" else "FMS-"
-                val randomNum = (100000..999999).random()
-                val newId = prefix + randomNum
-                val newOrder = ServiceOrder(
-                    id = newId,
-                    clientName = clientName,
-                    clientPhone = clientPhone,
-                    vehicleInfo = vehicleInfo,
-                    category = category,
-                    faultOrService = faultOrService,
-                    date = repository.getCurrentMexicoCityTime(),
-                    status = "Nueva",
-                    diagnosis = "",
-                    quoteAmount = 0.0,
-                    internalNotes = "Registro manual en taller FMS."
-                )
-
-                repository.updateOrder(newOrder)
-                _orders.update { listOf(newOrder) + it }
-            } catch (e: Exception) {
-                // handle error
+            val prefix = if (category.contains("Diagnóstico", true)) "FMS-DX-" else "FMS-"
+            val newId = prefix + (100000..999999).random()
+            val result = repository.createOrder(
+                orderId = newId,
+                clientName = clientName,
+                clientPhone = clientPhone,
+                vehicleInfo = vehicleInfo,
+                category = category,
+                faultOrService = faultOrService
+            )
+            result.onFailure { error ->
+                _operationMessage.value = "Error al crear orden: ${error.message}"
             }
         }
-    }
-
-    fun isAdmin(email: String?): Boolean {
-        return email == "arias.francisco.cv@gmail.com" || email == "aenriquezcampod@gmail.com"
     }
 }
 

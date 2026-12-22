@@ -5,14 +5,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ListAlt
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Pending
 import androidx.compose.material.icons.filled.RequestQuote
@@ -23,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,10 +36,16 @@ import com.example.ui.WorkshopScreen
 @Composable
 fun DashboardScreen(
     orders: List<ServiceOrder>,
+    couponsCount: Int,
+    isLoading: Boolean,
+    syncError: String?,
+    userEmail: String?,
+    isAdmin: Boolean,
     onNavigate: (WorkshopScreen) -> Unit,
     onFilterSelect: (String) -> Unit,
     onGenerateCouponCode: () -> String,
-    onSaveCoupon: suspend (String, String, String, String) -> Unit
+    onSaveCoupon: suspend (String, String, String, String) -> Unit,
+    onSignOut: () -> Unit
 ) {
     var showCouponDialog by remember { mutableStateOf(false) }
 
@@ -50,13 +59,25 @@ fun DashboardScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("FMS Taller - Panel Principal", fontWeight = FontWeight.Bold) },
+                title = { Text("FMS Taller", fontWeight = FontWeight.Bold) },
                 actions = {
-                    IconButton(onClick = { showCouponDialog = true }) {
+                    IconButton(
+                        onClick = { showCouponDialog = true },
+                        modifier = Modifier.testTag("toolbar_new_coupon_button")
+                    ) {
                         Icon(Icons.Default.CardGiftcard, contentDescription = "Nuevo cupón", tint = Color.White)
                     }
-                    IconButton(onClick = { onNavigate(WorkshopScreen.SETTINGS) }) {
+                    IconButton(
+                        onClick = { onNavigate(WorkshopScreen.SETTINGS) },
+                        modifier = Modifier.testTag("toolbar_settings_button")
+                    ) {
                         Icon(Icons.Default.Settings, contentDescription = "Configuración", tint = Color.White)
+                    }
+                    IconButton(
+                        onClick = onSignOut,
+                        modifier = Modifier.testTag("toolbar_sign_out_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Cerrar sesión", tint = Color.White)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -69,7 +90,8 @@ fun DashboardScreen(
             FloatingActionButton(
                 onClick = { onNavigate(WorkshopScreen.MANUAL_ORDER) },
                 containerColor = Color(0xFFFF6600),
-                contentColor = Color.White
+                contentColor = Color.White,
+                modifier = Modifier.testTag("new_manual_order_fab")
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Alta manual de orden")
             }
@@ -89,10 +111,53 @@ fun DashboardScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
-                    Text("Gestión Interna de Taller", color = Color(0xFFFF6600), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text("Total de Órdenes: ${orders.size}", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isAdmin) "Administrador • Firebase" else "Conectado a Firebase",
+                            color = Color(0xFFFF6600),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Icon(
+                            imageVector = if (syncError == null) Icons.Default.CloudDone else Icons.Default.CloudOff,
+                            contentDescription = if (syncError == null) "Firebase conectado" else "Error de sincronización",
+                            tint = if (syncError == null) Color(0xFF4CAF50) else Color(0xFFFF8A80),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    if (!userEmail.isNullOrBlank()) {
+                        Text(
+                            text = userEmail,
+                            color = Color(0xFFB0B0B5),
+                            fontSize = 11.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    if (isLoading) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                color = Color(0xFFFF6600),
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text("Sincronizando órdenes...", color = Color.White, fontSize = 14.sp)
+                        }
+                    } else {
+                        Text(
+                            text = "Órdenes: ${orders.size}  •  Cupones: $couponsCount",
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
@@ -101,9 +166,11 @@ fun DashboardScreen(
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF6600)),
                             shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("view_orders_button")
                         ) {
-                            Icon(Icons.Default.ListAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Filled.ListAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Ver Órdenes", fontSize = 13.sp)
                         }
@@ -112,7 +179,9 @@ fun DashboardScreen(
                             onClick = { showCouponDialog = true },
                             colors = ButtonDefaults.buttonColors(containerColor = Color.White),
                             shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("new_coupon_button")
                         ) {
                             Icon(Icons.Default.CardGiftcard, contentDescription = null, tint = Color(0xFFFF6600), modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -122,9 +191,23 @@ fun DashboardScreen(
                 }
             }
 
+            if (syncError != null) {
+                Surface(
+                    color = Color(0xFFFFEBEE),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Error de conexión Firestore: $syncError",
+                        color = Color(0xFFB71C1C),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
             Text("Contadores Rápidos", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF111111))
 
-            // Grid of counters
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

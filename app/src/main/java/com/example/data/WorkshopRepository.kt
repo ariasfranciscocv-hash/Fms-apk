@@ -1,152 +1,306 @@
 package com.example.data
 
-import android.util.Log
+import android.content.Context
+import com.example.R
+import com.example.auth.AdminConfig
 import com.example.model.Coupon
 import com.example.model.ServiceOrder
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-class WorkshopRepository(private val databaseId: String) {
-    private fun getFirestoreOrThrow(): FirebaseFirestore {
-        return FirebaseFirestore.getInstance(databaseId)
+data class WorkshopCloudConfig(
+    val numeroActivo: String = "",
+    val nombreTaller: String = "",
+    val firma: String = ""
+)
+
+class WorkshopRepository(private val db: FirebaseFirestore) {
+    constructor(context: Context) : this(
+        FirebaseFirestore.getInstance(
+            context.applicationContext.getString(R.string.firestore_database_id)
+        )
+    )
+
+    private val auth = Firebase.auth
+    private val ordersCollection = "solicitudes"
+    private val couponsCollection = "cupones"
+    private val configCollection = "configuracion"
+    private val whatsappConfigDocId = "whatsapp"
+
+    private fun requireUserId(): String {
+        return auth.currentUser?.uid
+            ?: throw IllegalStateException("Debes iniciar sesión con Google para conectarte a Firestore.")
     }
 
-    private val firestore: FirebaseFirestore?
-        get() = try {
-            getFirestoreOrThrow()
-        } catch (e: Exception) {
-            Log.e("WorkshopRepo", "Error initializing Firestore ($databaseId): ${e.message}", e)
-            null
-        }
-
-    private val collectionName = "solicitudes"
+    private fun isCurrentUserAdmin(): Boolean {
+        val user = auth.currentUser ?: return false
+        return AdminConfig.isAdmin(user.uid, user.email, user.isEmailVerified)
+    }
 
     fun getCurrentMexicoCityTime(): String {
         return try {
             val sdf = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("es", "MX"))
             sdf.timeZone = TimeZone.getTimeZone("America/Mexico_City")
             sdf.format(Date())
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date())
         }
     }
 
-    suspend fun fetchOrders(): List<ServiceOrder> {
-        val ordersList = mutableListOf<ServiceOrder>()
-        val db = firestore
-        if (db == null) {
-            return getFallbackMockOrders()
+    fun observeOrders(): Flow<List<ServiceOrder>> = flow {
+        val uid = requireUserId()
+        val isAdmin = isCurrentUserAdmin()
+        val query = if (isAdmin) {
+            db.collection(ordersCollection)
+        } else {
+            db.collection(ordersCollection).whereEqualTo("userId", uid)
         }
-
-        try {
-            val snapshot = db.collection(collectionName).get().await()
-            for (doc in snapshot.documents) {
-                try {
-                    val order = doc.toObject(ServiceOrder::class.java)
-                    if (order != null) {
-                        ordersList.add(order.copy(id = doc.id))
-                    }
-                } catch (e: Exception) {
-                    Log.e("WorkshopRepo", "Error parsing doc ${doc.id}: ${e.message}")
+        emitAll(
+            query.snapshots()
+                .map { snapshot ->
+                    snapshot.documents.mapNotNull { doc ->
+                        try {
+                            doc.toObject(
+                                ServiceOrder::class.java,
+                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                            )
+                        } catch (e: Exception) {
+                            handleFirestoreError(e, OperationType.GET, doc.reference.path)
+                            null
+                        }
+                    }.sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
                 }
-            }
-        } catch (e: Exception) {
-            Log.e("WorkshopRepo", "Error fetching from Firestore: ${e.message}")
-        } finally {
-            if (ordersList.isEmpty()) {
-                return getFallbackMockOrders()
-            }
-        }
-        return ordersList
-    }
-
-    suspend fun updateOrder(order: ServiceOrder): Boolean {
-        val db = firestore ?: return true
-        var success = false
-        try {
-            db.collection(collectionName).document(order.id).set(order).await()
-            success = true
-        } catch (e: Exception) {
-            Log.e("WorkshopRepo", "Error updating order ${order.id}: ${e.message}")
-        } finally {
-            // cleanup if needed
-        }
-        return success
-    }
-
-    suspend fun saveCoupon(coupon: Coupon): Boolean {
-        return try {
-            val db = getFirestoreOrThrow()
-            db.collection("cupones").document(coupon.id).set(coupon).await()
-            true
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e("WorkshopRepo", "Error saving coupon: $e", e)
-            throw e
-        } finally {
-            // cleanup if needed
-        }
-    }
-
-    private fun getFallbackMockOrders(): List<ServiceOrder> {
-        return listOf(
-            ServiceOrder(
-                id = "FMS-482910",
-                clientName = "Carlos Mendoza",
-                clientPhone = "4421234567",
-                vehicleInfo = "Nissan Versa Sedan (2022, Blanco)",
-                category = "Hojalatería y Pintura",
-                faultOrService = "Fascia delantera y salpicadera der. (Daño leve)",
-                date = "18/12/2026 09:30",
-                status = "Nueva",
-                diagnosis = "",
-                quoteAmount = 0.0,
-                internalNotes = "Cliente reporta rayón en estacionamiento."
-            ),
-            ServiceOrder(
-                id = "FMS-DX-392810",
-                clientName = "Ana María Enríquez",
-                clientPhone = "4429876543",
-                vehicleInfo = "Toyota RAV4 SUV (2023, Gris)",
-                category = "Diagnóstico Motor",
-                faultOrService = "Testigos en tablero y ruido extraño al acelerar",
-                date = "18/12/2026 08:15",
-                status = "En revisión",
-                diagnosis = "Sensor O2 con código P0135 defectuoso.",
-                quoteAmount = 2500.0,
-                internalNotes = "Revisar cableado de sensores."
-            ),
-            ServiceOrder(
-                id = "FMS-992104",
-                clientName = "Francisco Arias",
-                clientPhone = "4425558899",
-                vehicleInfo = "Volkswagen Jetta (2021, Negro)",
-                category = "Limpieza y Detallado",
-                faultOrService = "Pulido y encerado exterior completo",
-                date = "17/12/2026 16:45",
-                status = "Cotizada",
-                diagnosis = "Pintura con oxidación superficial en cofre.",
-                quoteAmount = 1800.0,
-                internalNotes = "Autorizado por el cliente vía WhatsApp."
-            ),
-            ServiceOrder(
-                id = "FMS-DX-110293",
-                clientName = "Roberto Gómez",
-                clientPhone = "4423332211",
-                vehicleInfo = "Nissan NP300 Frontier Pickup (2024, Rojo)",
-                category = "Diagnóstico Frenos",
-                faultOrService = "Frenos con vibración al detenerse",
-                date = "17/12/2026 11:20",
-                status = "En reparación",
-                diagnosis = "Rectificación de discos delanteros y cambio de balatas.",
-                quoteAmount = 3200.0,
-                internalNotes = "Trabajo en proceso en fosa 2."
-            )
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, ordersCollection)
+                    }
+                    throw error
+                }
         )
+    }
+
+    fun observeCoupons(): Flow<List<Coupon>> = flow {
+        val uid = requireUserId()
+        val isAdmin = isCurrentUserAdmin()
+        val query = if (isAdmin) {
+            db.collection(couponsCollection)
+        } else {
+            db.collection(couponsCollection).whereEqualTo("userId", uid)
+        }
+        emitAll(
+            query.snapshots()
+                .map { snapshot ->
+                    snapshot.documents.mapNotNull { doc ->
+                        try {
+                            doc.toObject(
+                                Coupon::class.java,
+                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                            )
+                        } catch (e: Exception) {
+                            handleFirestoreError(e, OperationType.GET, doc.reference.path)
+                            null
+                        }
+                    }.sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, couponsCollection)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun createOrder(
+        orderId: String,
+        clientName: String,
+        clientPhone: String,
+        vehicleInfo: String,
+        category: String,
+        faultOrService: String
+    ): Result<Unit> {
+        var docPath = "$ordersCollection/$orderId"
+        return try {
+            val uid = requireUserId()
+            val safeName = clientName.trim().take(120)
+            val safePhone = clientPhone.trim().take(30)
+            val safeVehicle = vehicleInfo.trim().take(200)
+            val safeCategory = category.trim().take(80)
+            val safeFault = faultOrService.trim().take(1000)
+            require(safeName.isNotEmpty() && safePhone.isNotEmpty() && safeVehicle.isNotEmpty()) {
+                "Nombre, teléfono y vehículo son obligatorios."
+            }
+            val docRef = db.collection(ordersCollection).document(orderId)
+            docPath = docRef.path
+            val payload = mapOf(
+                "userId" to uid,
+                "clientName" to safeName,
+                "clientPhone" to safePhone,
+                "vehicleInfo" to safeVehicle,
+                "category" to safeCategory,
+                "faultOrService" to safeFault,
+                "date" to getCurrentMexicoCityTime(),
+                "status" to "Nueva",
+                "diagnosis" to "",
+                "quoteAmount" to 0.0,
+                "internalNotes" to "Registro manual en taller FMS.",
+                "photos" to emptyList<String>(),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateOrderDetails(
+        orderId: String,
+        newStatus: String,
+        diagnosis: String,
+        quoteAmount: Double,
+        internalNotes: String
+    ): Result<Unit> {
+        var docPath = "$ordersCollection/$orderId"
+        return try {
+            requireUserId()
+            require(orderId.isNotBlank()) { "El folio de la orden no puede estar vacío." }
+            val safeQuote = quoteAmount.coerceIn(0.0, 10000000.0)
+            val docRef = db.collection(ordersCollection).document(orderId)
+            docPath = docRef.path
+            val updates = mapOf(
+                "status" to newStatus,
+                "diagnosis" to diagnosis.trim().take(2000),
+                "quoteAmount" to safeQuote,
+                "internalNotes" to internalNotes.trim().take(2000),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveCoupon(
+        couponId: String,
+        codigo: String,
+        titulo: String,
+        descuento: String,
+        urlImagen: String
+    ): Result<Unit> {
+        var docPath = "$couponsCollection/$couponId"
+        return try {
+            val uid = requireUserId()
+            val safeCodigo = codigo.trim().uppercase().take(20)
+            val safeTitulo = titulo.trim().take(120)
+            val safeDescuento = descuento.trim().take(60)
+            val safeUrl = urlImagen.trim().take(2000)
+            require(safeCodigo.isNotEmpty() && safeTitulo.isNotEmpty() && safeDescuento.isNotEmpty()) {
+                "Completa el código, título y descuento del cupón."
+            }
+            val docRef = db.collection(couponsCollection).document(couponId)
+            docPath = docRef.path
+            val payload = mapOf(
+                "userId" to uid,
+                "codigo" to safeCodigo,
+                "titulo" to safeTitulo,
+                "descuento" to safeDescuento,
+                "urlImagen" to safeUrl,
+                "activo" to true,
+                "fechaCreacion" to getCurrentMexicoCityTime(),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchWorkshopConfig(): Result<WorkshopCloudConfig?> {
+        val docPath = "$configCollection/$whatsappConfigDocId"
+        return try {
+            requireUserId()
+            val snap = db.collection(configCollection).document(whatsappConfigDocId).get().await()
+            if (!snap.exists()) {
+                Result.success(null)
+            } else {
+                val data = snap.data ?: emptyMap()
+                Result.success(
+                    WorkshopCloudConfig(
+                        numeroActivo = data["numeroActivo"] as? String ?: "",
+                        nombreTaller = data["nombreTaller"] as? String ?: "",
+                        firma = data["firma"] as? String ?: ""
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveWorkshopConfig(
+        numeroActivo: String,
+        nombreTaller: String,
+        firma: String
+    ): Result<Unit> {
+        val docPath = "$configCollection/$whatsappConfigDocId"
+        return try {
+            requireUserId()
+            val payload = mapOf(
+                "numeroActivo" to numeroActivo.trim().take(30),
+                "nombreTaller" to nombreTaller.trim().take(120),
+                "firma" to firma.trim().take(500),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            db.collection(configCollection).document(whatsappConfigDocId).set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
     }
 }
