@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">FMS Taller</string>
+    <string name="default_web_client_id" translatable="false">993753698958-a322b1vln68o41t4vfssmq0fpnpfcace.apps.googleusercontent.com</string>
 </resources>
