@@ -23,6 +23,16 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
+      - name: Print SHA-1 and SHA-256 fingerprints
+        run: |
+          if [ -f "debug.keystore" ]; then
+            echo "===== HUELLA SHA-1 ====="
+            keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:"
+            echo "========================"
+          else
+            echo "No se encontró debug.keystore en la raíz del proyecto."
+          fi
+
       - name: Run signingReport
         run: |
           if [ -f "./gradlew" ]; then
