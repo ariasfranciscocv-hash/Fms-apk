@@ -15,6 +15,22 @@
       },
       "oauth_client": [
         {
+          "client_id": "993753698958-ksc66s9tj47qq6ru46m2t9ss13v8a6uf.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "FMS.APP",
+            "certificate_hash": "30ed4f77210da5e868b522f2553b77f6c055fda9"
+          }
+        },
+        {
+          "client_id": "993753698958-nt4ljkujik5c2qdfup82omacrmk6jc9a.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "FMS.APP",
+            "certificate_hash": "a237c457e056392758aea9523cfbecdc739d53d1"
+          }
+        },
+        {
           "client_id": "993753698958-a322b1vln68o41t4vfssmq0fpnpfcace.apps.googleusercontent.com",
           "client_type": 3
         }
