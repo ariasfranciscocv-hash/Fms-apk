@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -104,12 +105,14 @@ fun AuthScreen(
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = errorMessage!!,
-                            color = Color(0xFFFF8A80),
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(12.dp)
-                        )
+                        SelectionContainer {
+                            Text(
+                                text = errorMessage!!,
+                                color = Color(0xFFFF8A80),
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
                     }
                 }
 
