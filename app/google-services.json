@@ -1,0 +1,105 @@
+{
+  "project_info": {
+    "project_number": "993753698958",
+    "project_id": "gen-lang-client-0602975484",
+    "storage_bucket": "gen-lang-client-0602975484.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:993753698958:android:a18122db77ea07b7d9efdf",
+        "android_client_info": {
+          "package_name": "FMS.APP"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "993753698958-a322b1vln68o41t4vfssmq0fpnpfcace.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDSFEBiSGw0OeA-7ARsgajdNuU0aFlF9dk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "993753698958-a322b1vln68o41t4vfssmq0fpnpfcace.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:993753698958:android:00ce10f8769bc489d9efdf",
+        "android_client_info": {
+          "package_name": "FMS_taller.apk"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "993753698958-a322b1vln68o41t4vfssmq0fpnpfcace.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDSFEBiSGw0OeA-7ARsgajdNuU0aFlF9dk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "993753698958-a322b1vln68o41t4vfssmq0fpnpfcace.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:993753698958:android:4455a000a3352bbfd9efdf",
+        "android_client_info": {
+          "package_name": "com.fms.automotive"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "993753698958-9lgkcd3b2rhdrhgmmcvhov9ue99l93os.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.fms.automotive",
+            "certificate_hash": "8c16f836e00df0ca65c2ec03645fba95648dce13"
+          }
+        },
+        {
+          "client_id": "993753698958-a322b1vln68o41t4vfssmq0fpnpfcace.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDSFEBiSGw0OeA-7ARsgajdNuU0aFlF9dk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "993753698958-a322b1vln68o41t4vfssmq0fpnpfcace.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
