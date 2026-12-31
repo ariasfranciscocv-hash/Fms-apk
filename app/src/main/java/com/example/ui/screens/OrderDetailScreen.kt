@@ -2,20 +2,33 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
 import com.example.model.ServiceOrder
 import com.example.ui.WorkshopScreen
 
@@ -37,6 +50,8 @@ fun OrderDetailScreen(
 
     val statuses = listOf("Nueva", "En revisión", "Cotizada", "En reparación", "Lista", "Entregada")
     var expandedStatusDropdown by remember { mutableStateOf(false) }
+    val validPhotos = remember(order.photos) { order.photos.filter { it.isNotBlank() } }
+    var selectedPhotoUrl by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
         topBar = {
@@ -90,6 +105,54 @@ fun OrderDetailScreen(
                     Text("Categoría: ${order.category}", fontSize = 12.sp, color = Color.Gray)
                     Text("Falla / Servicio: ${order.faultOrService}", fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     Text("Fecha de solicitud: ${order.date}", fontSize = 11.sp, color = Color.Gray)
+                }
+            }
+
+            // Attached Photos (Cloudinary URLs)
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(12.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("attached_photos_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = if (validPhotos.isEmpty()) "FOTOS ADJUNTAS" else "FOTOS ADJUNTAS (${validPhotos.size})",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFFF6600)
+                    )
+                    if (validPhotos.isEmpty()) {
+                        Text(
+                            text = "No hay fotos adjuntas en esta orden.",
+                            fontSize = 13.sp,
+                            color = Color.Gray
+                        )
+                    } else {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            itemsIndexed(validPhotos) { index, photoUrl ->
+                                AsyncImage(
+                                    model = photoUrl,
+                                    contentDescription = "Foto adjunta ${index + 1}",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(160.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFFF2F2F4))
+                                        .clickable { selectedPhotoUrl = photoUrl }
+                                        .testTag("order_photo_item_$index")
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -191,6 +254,42 @@ fun OrderDetailScreen(
             }
             
             Spacer(modifier = Modifier.height(40.dp))
+        }
+    }
+
+    selectedPhotoUrl?.let { photoUrl ->
+        Dialog(
+            onDismissRequest = { selectedPhotoUrl = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.92f))
+                    .padding(16.dp)
+            ) {
+                AsyncImage(
+                    model = photoUrl,
+                    contentDescription = "Vista ampliada de foto adjunta",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .align(Alignment.Center)
+                )
+                IconButton(
+                    onClick = { selectedPhotoUrl = null },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                        .testTag("close_photo_dialog_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Cerrar foto",
+                        tint = Color.White
+                    )
+                }
+            }
         }
     }
 }
