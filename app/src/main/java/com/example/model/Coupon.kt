@@ -14,6 +14,7 @@ data class Coupon(
     val titulo: String = "",
     val descuento: String = "",
     val codigo: String = "",
+    val description: String = "",
     val imagenUrl: String = "",
     val activo: Boolean = true,
     @ServerTimestamp val fechaCreacion: Timestamp? = null,

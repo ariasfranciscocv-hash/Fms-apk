@@ -282,3 +282,64 @@ test("Admin can list all orders/coupons and manage configuracion; spoofed unveri
     })
   );
 });
+
+test("Client CRUD, order clientId + delete, and coupon description/delete", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const past = new Date(Date.now() - 5000);
+
+  // Create client
+  await assertSucceeds(
+    aliceDb.collection("clientes").doc("CLI_1001").set({
+      userId: ALICE_UID,
+      name: "Ana Torres",
+      phone: "4421112233",
+      altPhone: "4429998877",
+      email: "ana@example.com",
+      notes: "Cliente frecuente",
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Owner query succeeds; unfiltered list and cross-user read/delete denied
+  await assertSucceeds(
+    aliceDb.collection("clientes").where("userId", "==", ALICE_UID).get()
+  );
+  await assertFails(aliceDb.collection("clientes").get());
+  await assertFails(bobDb.collection("clientes").doc("CLI_1001").get());
+  await assertFails(bobDb.collection("clientes").doc("CLI_1001").delete());
+
+  // Update client altPhone
+  await assertSucceeds(
+    aliceDb.collection("clientes").doc("CLI_1001").update({
+      altPhone: "4425556677",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Create order linked via clientId, then delete as owner (bob denied)
+  await assertSucceeds(
+    aliceDb.collection("solicitudes").doc("FMS-777001").set(
+      validOrderPayload(ALICE_UID, { clientId: "CLI_1001" })
+    )
+  );
+  await assertFails(bobDb.collection("solicitudes").doc("FMS-777001").delete());
+  await assertSucceeds(aliceDb.collection("solicitudes").doc("FMS-777001").delete());
+
+  // Create coupon with description, toggle activo, delete as owner
+  await assertSucceeds(
+    aliceDb.collection("cupones").doc("CPN_777").set(
+      validCouponPayload(ALICE_UID, { description: "Válido solo con cita" })
+    )
+  );
+  await assertSucceeds(
+    aliceDb.collection("cupones").doc("CPN_777").update({
+      activo: false,
+      description: "Pausado temporalmente",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(aliceDb.collection("cupones").doc("CPN_777").delete());
+  await assertSucceeds(aliceDb.collection("clientes").doc("CLI_1001").delete());
+});

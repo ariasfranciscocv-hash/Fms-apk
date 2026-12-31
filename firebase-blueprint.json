@@ -54,6 +54,10 @@
           "type": "array",
           "description": "Lista acotada (máx. 10) de URLs/URIs de fotos."
         },
+        "clientId": {
+          "type": "string",
+          "description": "ID opcional del cliente en la colección clientes."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -102,6 +106,10 @@
         "codigo": {
           "type": "string",
           "description": "Código alfanumérico único del cupón."
+        },
+        "description": {
+          "type": "string",
+          "description": "Descripción o condiciones opcionales del cupón."
         },
         "imagenUrl": {
           "type": "string",
@@ -161,6 +169,48 @@
         }
       },
       "required": ["numeroActivo", "nombreTaller", "firma", "updatedAt"]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Cliente registrado en el taller con WhatsApp principal y alternativo opcional.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID del usuario autenticado propietario del registro."
+        },
+        "name": {
+          "type": "string",
+          "description": "Nombre completo del cliente."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Número de WhatsApp principal."
+        },
+        "altPhone": {
+          "type": "string",
+          "description": "Número de WhatsApp alternativo opcional."
+        },
+        "email": {
+          "type": "string",
+          "description": "Correo electrónico del cliente."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Notas internas sobre el cliente."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor al crear."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor al actualizar."
+        }
+      },
+      "required": ["userId", "name", "phone", "altPhone", "email", "notes", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -171,6 +221,10 @@
     "/cupones/{couponId}": {
       "schema": { "$ref": "#/entities/Coupon" },
       "description": "Cupones promocionales creados desde el taller."
+    },
+    "/clientes/{clientId}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Clientes registrados del taller."
     },
     "/configuracion/{configId}": {
       "schema": { "$ref": "#/entities/WorkshopConfig" },

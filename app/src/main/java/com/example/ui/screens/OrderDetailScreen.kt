@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,7 +40,8 @@ fun OrderDetailScreen(
     workshopName: String,
     workshopSignature: String,
     onSave: (String, String, Double, String) -> Unit,
-    onNavigate: (WorkshopScreen) -> Unit
+    onDelete: (String) -> Unit,
+    onBack: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -52,14 +54,23 @@ fun OrderDetailScreen(
     var expandedStatusDropdown by remember { mutableStateOf(false) }
     val validPhotos = remember(order.photos) { order.photos.filter { it.isNotBlank() } }
     var selectedPhotoUrl by remember { mutableStateOf<String?>(null) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Detalle de Orden: ${order.id}", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = { onNavigate(WorkshopScreen.ORDER_LIST) }) {
+                    IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = Color.White)
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = { showDeleteConfirm = true },
+                        modifier = Modifier.testTag("detail_delete_order_button")
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = "Eliminar cotización", tint = Color(0xFFFF8A80))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -73,7 +84,7 @@ fun OrderDetailScreen(
                 onClick = {
                     val amount = quoteAmountStr.toDoubleOrNull() ?: 0.0
                     onSave(selectedStatus, diagnosis, amount, internalNotes)
-                    onNavigate(WorkshopScreen.ORDER_LIST)
+                    onBack()
                 },
                 containerColor = Color(0xFFFF6600),
                 contentColor = Color.White
@@ -291,5 +302,30 @@ fun OrderDetailScreen(
                 }
             }
         }
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Eliminar cotización", fontWeight = FontWeight.Bold) },
+            text = { Text("¿Eliminar esta cotización? Esta acción no se puede deshacer.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete(order.id)
+                        onBack()
+                    },
+                    modifier = Modifier.testTag("confirm_delete_detail_order_button")
+                ) {
+                    Text("Eliminar", color = Color(0xFFD32F2F), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 }

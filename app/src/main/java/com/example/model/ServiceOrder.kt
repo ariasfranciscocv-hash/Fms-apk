@@ -22,6 +22,7 @@ data class ServiceOrder(
     val quoteAmount: Double = 0.0,
     val internalNotes: String = "",
     val photos: List<String> = emptyList(),
+    val clientId: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

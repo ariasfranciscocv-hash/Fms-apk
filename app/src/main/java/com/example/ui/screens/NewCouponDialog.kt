@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.rememberAsyncImagePainter
+import com.example.model.Coupon
 import com.google.firebase.FirebaseException
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -41,24 +42,40 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun NewCouponDialog(
+    initialCoupon: Coupon? = null,
     onDismiss: () -> Unit,
     onGenerateCode: () -> String,
-    onSaveCoupon: suspend (codigo: String, titulo: String, descuento: String, imagenUrl: String, fechaVencimiento: String) -> Unit
+    onSaveCoupon: suspend (
+        codigo: String,
+        titulo: String,
+        descuento: String,
+        imagenUrl: String,
+        fechaVencimiento: String,
+        description: String,
+        activo: Boolean
+    ) -> Unit
 ) {
     val context = LocalContext.current
     val clipboardManager: ClipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
+    val isEdit = initialCoupon != null
 
-    var titulo by remember { mutableStateOf("") }
-    var descuento by remember { mutableStateOf("") }
-    var codigo by remember { mutableStateOf(onGenerateCode()) }
-    var fechaVencimiento by remember { mutableStateOf("") }
-    var imageUri by remember { mutableStateOf<Uri?>(null) }
+    var titulo by remember { mutableStateOf(initialCoupon?.titulo.orEmpty()) }
+    var description by remember { mutableStateOf(initialCoupon?.description.orEmpty()) }
+    var descuento by remember { mutableStateOf(initialCoupon?.descuento.orEmpty()) }
+    var codigo by remember { mutableStateOf(initialCoupon?.codigo?.ifBlank { onGenerateCode() } ?: onGenerateCode()) }
+    var fechaVencimiento by remember { mutableStateOf(initialCoupon?.fechaVencimiento.orEmpty()) }
+    var activo by remember { mutableStateOf(initialCoupon?.activo ?: true) }
+    var imageUri by remember {
+        mutableStateOf<Uri?>(
+            initialCoupon?.imagenUrl?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+        )
+    }
     var isLoading by remember { mutableStateOf(false) }
     var errorDialogMessage by remember { mutableStateOf<String?>(null) }
 
     val launcher = rememberLauncherForActivityResult(contract = ActivityResultContracts.GetContent()) { uri ->
-        imageUri = uri
+        if (uri != null) imageUri = uri
     }
 
     Dialog(onDismissRequest = { if (!isLoading) onDismiss() }) {
@@ -73,42 +90,56 @@ fun NewCouponDialog(
                 modifier = Modifier
                     .padding(20.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Nuevo Cupón de Promoción",
+                    text = if (isEdit) "Editar Cupón" else "Nuevo Cupón de Promoción",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Black,
                     color = Color(0xFF111111)
                 )
 
-                // Title field
                 OutlinedTextField(
                     value = titulo,
                     onValueChange = { titulo = it },
-                    label = { Text("Título o Descripción de Promoción") },
-                    placeholder = { Text("Ej. 20% Desgaste en Frenos / Afinación") },
-                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Título de Promoción *") },
+                    placeholder = { Text("Ej. 15% en Servicio Mayor") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("coupon_title_input"),
                     shape = RoundedCornerShape(8.dp),
                     enabled = !isLoading
                 )
 
-                // Discount value field
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Descripción / Condiciones") },
+                    placeholder = { Text("Aplica en mantenimiento mayor con cita") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("coupon_description_input"),
+                    shape = RoundedCornerShape(8.dp),
+                    minLines = 2,
+                    enabled = !isLoading
+                )
+
                 OutlinedTextField(
                     value = descuento,
                     onValueChange = { descuento = it },
-                    label = { Text("Valor del Descuento") },
-                    placeholder = { Text("Ej. 20% OFF o $500 MXN") },
-                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Valor del Descuento *") },
+                    placeholder = { Text("Ej. 15% OFF o $200 MXN") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("coupon_discount_input"),
                     shape = RoundedCornerShape(8.dp),
                     enabled = !isLoading
                 )
 
-                // Optional expiration date field
                 OutlinedTextField(
                     value = fechaVencimiento,
                     onValueChange = { fechaVencimiento = it },
-                    label = { Text("Fecha de vencimiento (opcional)") },
+                    label = { Text("Vigencia / Vencimiento (opcional)") },
                     placeholder = { Text("Ej. 31/12/2026") },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -117,6 +148,27 @@ fun NewCouponDialog(
                     enabled = !isLoading,
                     singleLine = true
                 )
+
+                // Active toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (activo) "Visible para clientes (Activo)" else "Oculto (Inactivo)",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFF111111)
+                    )
+                    Switch(
+                        checked = activo,
+                        onCheckedChange = { activo = it },
+                        enabled = !isLoading,
+                        colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFFFF6600)),
+                        modifier = Modifier.testTag("coupon_active_switch")
+                    )
+                }
 
                 // Code generation field
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -128,17 +180,19 @@ fun NewCouponDialog(
                     ) {
                         OutlinedTextField(
                             value = codigo,
-                            onValueChange = { codigo = it.uppercase() },
+                            onValueChange = { if (!isEdit) codigo = it.uppercase() },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(8.dp),
-                            enabled = !isLoading,
+                            enabled = !isLoading && !isEdit,
                             singleLine = true
                         )
-                        IconButton(
-                            onClick = { codigo = onGenerateCode() },
-                            enabled = !isLoading
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Regenerar código", tint = Color(0xFFFF6600))
+                        if (!isEdit) {
+                            IconButton(
+                                onClick = { codigo = onGenerateCode() },
+                                enabled = !isLoading
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = "Regenerar código", tint = Color(0xFFFF6600))
+                            }
                         }
                         IconButton(
                             onClick = {
@@ -152,14 +206,14 @@ fun NewCouponDialog(
                     }
                 }
 
-                // Image picker & preview with visual badge
+                // Image picker & preview
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Imagen Promocional", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
 
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(180.dp)
+                            .height(160.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(Color(0xFFF5F5F7))
                             .border(1.dp, Color.LightGray, RoundedCornerShape(12.dp))
@@ -185,7 +239,6 @@ fun NewCouponDialog(
                             }
                         }
 
-                        // Visual badge at bottom center
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
@@ -213,7 +266,6 @@ fun NewCouponDialog(
                     }
                 }
 
-                // Action buttons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
@@ -228,7 +280,7 @@ fun NewCouponDialog(
                     Button(
                         onClick = {
                             if (titulo.isBlank() || descuento.isBlank() || codigo.isBlank()) {
-                                Toast.makeText(context, "Por favor completa el título, descuento y código", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Por favor completa título, descuento y código", Toast.LENGTH_SHORT).show()
                                 return@Button
                             }
                             isLoading = true
@@ -239,9 +291,15 @@ fun NewCouponDialog(
                                         titulo,
                                         descuento,
                                         imageUri?.toString() ?: "",
-                                        fechaVencimiento.trim()
+                                        fechaVencimiento.trim(),
+                                        description.trim(),
+                                        activo
                                     )
-                                    Toast.makeText(context, "¡Cupón guardado exitosamente!", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(
+                                        context,
+                                        if (isEdit) "¡Cupón actualizado!" else "¡Cupón guardado exitosamente!",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                     onDismiss()
                                 } catch (e: CancellationException) {
                                     throw e
@@ -271,7 +329,7 @@ fun NewCouponDialog(
                         enabled = !isLoading,
                         modifier = Modifier.testTag("save_coupon_button")
                     ) {
-                        Text("Guardar cupón", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(if (isEdit) "Actualizar" else "Guardar cupón", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -281,12 +339,7 @@ fun NewCouponDialog(
     errorDialogMessage?.let { fullError ->
         AlertDialog(
             onDismissRequest = { errorDialogMessage = null },
-            title = {
-                Text(
-                    text = "Error al guardar cupón",
-                    fontWeight = FontWeight.Bold
-                )
-            },
+            title = { Text("Error al guardar cupón", fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     modifier = Modifier

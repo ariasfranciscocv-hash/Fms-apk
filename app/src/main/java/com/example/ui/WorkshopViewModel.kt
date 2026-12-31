@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.auth.AdminConfig
 import com.example.data.WorkshopPreferences
 import com.example.data.WorkshopRepository
+import com.example.model.Client
 import com.example.model.Coupon
 import com.example.model.ServiceOrder
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -23,6 +24,12 @@ sealed interface UiState<out T> {
     data class Success<T>(val data: T) : UiState<T>
     data class Error(val message: String) : UiState<Nothing>
 }
+
+data class ClientPrefill(
+    val name: String = "",
+    val phone: String = "",
+    val clientId: String = ""
+)
 
 class WorkshopViewModel(
     private val repository: WorkshopRepository,
@@ -66,14 +73,45 @@ class WorkshopViewModel(
             initialValue = UiState.Loading
         )
 
+    val clientsState: StateFlow<UiState<List<Client>>> = repository.observeClients()
+        .map<List<Client>, UiState<List<Client>>> { UiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val rootError = firestoreError ?: error
+            emit(UiState.Error(rootError.message ?: "Error al observar clientes en Firestore."))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = UiState.Loading
+        )
+
     private val _selectedOrder = MutableStateFlow<ServiceOrder?>(null)
     val selectedOrder: StateFlow<ServiceOrder?> = _selectedOrder.asStateFlow()
+
+    private val _selectedClient = MutableStateFlow<Client?>(null)
+    val selectedClient: StateFlow<Client?> = _selectedClient.asStateFlow()
+
+    private val _selectedClientRegistered = MutableStateFlow(true)
+    val selectedClientRegistered: StateFlow<Boolean> = _selectedClientRegistered.asStateFlow()
+
+    private val _manualOrderPrefill = MutableStateFlow(ClientPrefill())
+    val manualOrderPrefill: StateFlow<ClientPrefill> = _manualOrderPrefill.asStateFlow()
+
+    private val _previousScreen = MutableStateFlow(WorkshopScreen.ORDER_LIST)
+    val previousScreen: StateFlow<WorkshopScreen> = _previousScreen.asStateFlow()
 
     private val _currentScreen = MutableStateFlow(WorkshopScreen.DASHBOARD)
     val currentScreen: StateFlow<WorkshopScreen> = _currentScreen.asStateFlow()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _clientSearchQuery = MutableStateFlow("")
+    val clientSearchQuery: StateFlow<String> = _clientSearchQuery.asStateFlow()
 
     private val _statusFilter = MutableStateFlow("Todas")
     val statusFilter: StateFlow<String> = _statusFilter.asStateFlow()
@@ -146,6 +184,8 @@ class WorkshopViewModel(
         }
     }
 
+    // --- Cupones ---
+
     fun generateRandomCouponCode(): String {
         val allowedChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
         return (1..8).map { allowedChars.random() }.joinToString("")
@@ -156,7 +196,9 @@ class WorkshopViewModel(
         titulo: String,
         descuento: String,
         imagenUrl: String,
-        fechaVencimiento: String = ""
+        fechaVencimiento: String = "",
+        description: String = "",
+        activo: Boolean = true
     ) {
         val couponId = "CPN_" + System.currentTimeMillis()
         repository.saveCoupon(
@@ -165,17 +207,159 @@ class WorkshopViewModel(
             titulo = titulo,
             descuento = descuento,
             imagenUrl = imagenUrl,
-            fechaVencimiento = fechaVencimiento
+            fechaVencimiento = fechaVencimiento,
+            description = description,
+            activo = activo
         ).getOrThrow()
     }
 
+    suspend fun updateCoupon(
+        couponId: String,
+        titulo: String,
+        descuento: String,
+        imagenUrl: String,
+        fechaVencimiento: String,
+        description: String,
+        activo: Boolean
+    ) {
+        repository.updateCoupon(
+            couponId = couponId,
+            titulo = titulo,
+            descuento = descuento,
+            imagenUrl = imagenUrl,
+            fechaVencimiento = fechaVencimiento,
+            description = description,
+            activo = activo
+        ).getOrThrow()
+    }
+
+    fun toggleCouponActive(couponId: String, active: Boolean) {
+        viewModelScope.launch {
+            repository.toggleCouponActive(couponId, active)
+                .onFailure { error ->
+                    _operationMessage.value = "Error al actualizar cupón: ${error.message}"
+                }
+        }
+    }
+
+    fun deleteCoupon(couponId: String) {
+        viewModelScope.launch {
+            repository.deleteCoupon(couponId)
+                .onFailure { error ->
+                    _operationMessage.value = "Error al eliminar cupón: ${error.message}"
+                }.onSuccess {
+                    _operationMessage.value = "Cupón eliminado."
+                }
+        }
+    }
+
+    // --- Clientes ---
+
+    fun selectClient(client: Client?, isRegistered: Boolean = true) {
+        _selectedClient.value = client
+        _selectedClientRegistered.value = isRegistered
+        if (client != null) {
+            _currentScreen.value = WorkshopScreen.CLIENT_PROFILE
+        }
+    }
+
+    fun setClientSearchQuery(query: String) {
+        _clientSearchQuery.value = query
+    }
+
+    suspend fun saveClient(
+        name: String,
+        phone: String,
+        altPhone: String,
+        email: String,
+        notes: String
+    ): String {
+        val newId = "CLI_" + System.currentTimeMillis()
+        val id = repository.saveClient(newId, name, phone, altPhone, email, notes).getOrThrow()
+        if (_currentScreen.value == WorkshopScreen.CLIENT_PROFILE) {
+            _selectedClient.value = Client(
+                id = id,
+                userId = currentUserId,
+                name = name.trim(),
+                phone = phone.trim(),
+                altPhone = altPhone.trim(),
+                email = email.trim(),
+                notes = notes.trim()
+            )
+            _selectedClientRegistered.value = true
+        }
+        return id
+    }
+
+    suspend fun updateClient(
+        clientId: String,
+        name: String,
+        phone: String,
+        altPhone: String,
+        email: String,
+        notes: String
+    ) {
+        repository.updateClient(clientId, name, phone, altPhone, email, notes).getOrThrow()
+        if (_selectedClient.value?.id == clientId) {
+            _selectedClient.value = _selectedClient.value?.copy(
+                name = name.trim(),
+                phone = phone.trim(),
+                altPhone = altPhone.trim(),
+                email = email.trim(),
+                notes = notes.trim()
+            )
+            _selectedClientRegistered.value = true
+        }
+    }
+
+    fun deleteClient(clientId: String) {
+        viewModelScope.launch {
+            repository.deleteClient(clientId)
+                .onFailure { error ->
+                    _operationMessage.value = "Error al eliminar cliente: ${error.message}"
+                }.onSuccess {
+                    _operationMessage.value = "Cliente eliminado."
+                    if (_selectedClient.value?.id == clientId) {
+                        _selectedClient.value = null
+                        if (_currentScreen.value == WorkshopScreen.CLIENT_PROFILE) {
+                            _currentScreen.value = WorkshopScreen.CLIENTS
+                        }
+                    }
+                }
+        }
+    }
+
+    // --- Navegación y Órdenes ---
+
     fun setScreen(screen: WorkshopScreen) {
+        if (screen == WorkshopScreen.MANUAL_ORDER) {
+            _previousScreen.value = _currentScreen.value
+        }
         _currentScreen.value = screen
     }
 
-    fun selectOrder(order: ServiceOrder?) {
+    fun openManualOrderForClient(name: String, phone: String, clientId: String) {
+        _previousScreen.value = _currentScreen.value
+        _manualOrderPrefill.value = ClientPrefill(
+            name = name,
+            phone = normalizeMxPhone10(phone),
+            clientId = clientId
+        )
+        _currentScreen.value = WorkshopScreen.MANUAL_ORDER
+    }
+
+    fun clearManualOrderPrefill() {
+        _manualOrderPrefill.value = ClientPrefill()
+    }
+
+    fun selectOrder(order: ServiceOrder?, returnTo: WorkshopScreen = _currentScreen.value) {
         _selectedOrder.value = order
         if (order != null) {
+            _previousScreen.value = if (returnTo == WorkshopScreen.ORDER_DETAIL) {
+                WorkshopScreen.ORDER_LIST
+            } else {
+                returnTo
+            }
             _currentScreen.value = WorkshopScreen.ORDER_DETAIL
         }
     }
@@ -220,12 +404,27 @@ class WorkshopViewModel(
         }
     }
 
+    fun deleteOrder(orderId: String) {
+        viewModelScope.launch {
+            repository.deleteOrder(orderId)
+                .onFailure { error ->
+                    _operationMessage.value = "Error al eliminar cotización: ${error.message}"
+                }.onSuccess {
+                    _operationMessage.value = "Cotización eliminada."
+                    if (_selectedOrder.value?.id == orderId) {
+                        _selectedOrder.value = null
+                    }
+                }
+        }
+    }
+
     fun createManualOrder(
         clientName: String,
         clientPhone: String,
         vehicleInfo: String,
         category: String,
-        faultOrService: String
+        faultOrService: String,
+        clientId: String = ""
     ) {
         viewModelScope.launch {
             val prefix = if (category.contains("Diagnóstico", true)) "FMS-DX-" else "FMS-"
@@ -236,18 +435,40 @@ class WorkshopViewModel(
                 clientPhone = clientPhone,
                 vehicleInfo = vehicleInfo,
                 category = category,
-                faultOrService = faultOrService
+                faultOrService = faultOrService,
+                clientId = clientId
             )
             result.onFailure { error ->
                 _operationMessage.value = "Error al crear orden: ${error.message}"
+            }.onSuccess {
+                _operationMessage.value = "Orden $newId registrada."
+                clearManualOrderPrefill()
             }
         }
+    }
+}
+
+fun normalizeMxPhone10(raw: String): String {
+    val digits = raw.filter { it.isDigit() }
+    return if (digits.length > 10) digits.takeLast(10) else digits
+}
+
+fun buildWhatsAppUrl(rawPhone: String, message: String = ""): String {
+    val digits = rawPhone.filter { it.isDigit() }
+    val withCountry = if (digits.length == 10) "52$digits" else digits
+    return if (message.isBlank()) {
+        "https://wa.me/$withCountry"
+    } else {
+        "https://wa.me/$withCountry?text=${android.net.Uri.encode(message)}"
     }
 }
 
 enum class WorkshopScreen {
     DASHBOARD,
     ORDER_LIST,
+    COUPONS,
+    CLIENTS,
+    CLIENT_PROFILE,
     ORDER_DETAIL,
     MANUAL_ORDER,
     SETTINGS

@@ -21,11 +21,15 @@ import com.example.ui.WorkshopScreen
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ManualOrderScreen(
-    onSaveOrder: (String, String, String, String, String) -> Unit,
-    onNavigate: (WorkshopScreen) -> Unit
+    prefillName: String = "",
+    prefillPhone: String = "",
+    prefillClientId: String = "",
+    onSaveOrder: (name: String, phone: String, vehicle: String, category: String, fault: String, clientId: String) -> Unit,
+    onBack: () -> Unit,
+    onSaved: () -> Unit
 ) {
-    var clientName by remember { mutableStateOf("") }
-    var clientPhone by remember { mutableStateOf("") }
+    var clientName by remember(prefillName) { mutableStateOf(prefillName) }
+    var clientPhone by remember(prefillPhone) { mutableStateOf(prefillPhone) }
     var vehicleInfo by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Hojalatería y Pintura") }
     var faultOrService by remember { mutableStateOf("") }
@@ -40,7 +44,7 @@ fun ManualOrderScreen(
             TopAppBar(
                 title = { Text("Alta Manual de Orden", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = { onNavigate(WorkshopScreen.DASHBOARD) }) {
+                    IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Volver", tint = Color.White)
                     }
                 },
@@ -54,8 +58,8 @@ fun ManualOrderScreen(
             FloatingActionButton(
                 onClick = {
                     if (clientName.isNotBlank() && phoneValid && vehicleInfo.isNotBlank()) {
-                        onSaveOrder(clientName, clientPhone, vehicleInfo, category, faultOrService)
-                        onNavigate(WorkshopScreen.ORDER_LIST)
+                        onSaveOrder(clientName, clientPhone, vehicleInfo, category, faultOrService, prefillClientId)
+                        onSaved()
                     }
                 },
                 containerColor = if (phoneValid) Color(0xFFFF6600) else Color.Gray,

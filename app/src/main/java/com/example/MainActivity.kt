@@ -1,6 +1,7 @@
 package com.example
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -10,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +32,9 @@ import com.example.ui.UiState
 import com.example.ui.WorkshopScreen
 import com.example.ui.WorkshopViewModel
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.ClientProfileScreen
+import com.example.ui.screens.ClientsScreen
+import com.example.ui.screens.CouponsScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.ManualOrderScreen
 import com.example.ui.screens.OrderDetailScreen
@@ -111,19 +116,35 @@ private fun WorkshopApp(
     )
 
     val currentScreen by viewModel.currentScreen.collectAsStateWithLifecycle()
+    val previousScreen by viewModel.previousScreen.collectAsStateWithLifecycle()
     val ordersState by viewModel.ordersState.collectAsStateWithLifecycle()
     val couponsState by viewModel.couponsState.collectAsStateWithLifecycle()
+    val clientsState by viewModel.clientsState.collectAsStateWithLifecycle()
     val selectedOrder by viewModel.selectedOrder.collectAsStateWithLifecycle()
+    val selectedClient by viewModel.selectedClient.collectAsStateWithLifecycle()
+    val selectedClientRegistered by viewModel.selectedClientRegistered.collectAsStateWithLifecycle()
+    val manualOrderPrefill by viewModel.manualOrderPrefill.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val clientSearchQuery by viewModel.clientSearchQuery.collectAsStateWithLifecycle()
     val statusFilter by viewModel.statusFilter.collectAsStateWithLifecycle()
     val workshopWhatsapp by viewModel.workshopWhatsapp.collectAsStateWithLifecycle()
     val workshopName by viewModel.workshopName.collectAsStateWithLifecycle()
     val workshopSignature by viewModel.workshopSignature.collectAsStateWithLifecycle()
+    val operationMessage by viewModel.operationMessage.collectAsStateWithLifecycle()
+
+    LaunchedEffect(operationMessage) {
+        operationMessage?.let { msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            viewModel.clearOperationMessage()
+        }
+    }
 
     val orders = (ordersState as? UiState.Success)?.data.orEmpty()
     val ordersError = (ordersState as? UiState.Error)?.message
-    val couponsCount = (couponsState as? UiState.Success)?.data?.size ?: 0
-    val isOrdersLoading = ordersState is UiState.Loading
+    val coupons = (couponsState as? UiState.Success)?.data.orEmpty()
+    val couponsError = (couponsState as? UiState.Error)?.message
+    val clients = (clientsState as? UiState.Success)?.data.orEmpty()
+    val clientsError = (clientsState as? UiState.Error)?.message
 
     val performSignOut: () -> Unit = {
         signOut(
@@ -131,6 +152,7 @@ private fun WorkshopApp(
             scope = scope,
             onBeforeSignOut = {
                 viewModel.selectOrder(null)
+                viewModel.selectClient(null)
                 viewModel.setScreen(WorkshopScreen.DASHBOARD)
             },
             onSignOutComplete = onSignedOut
@@ -139,28 +161,39 @@ private fun WorkshopApp(
 
     BackHandler(enabled = currentScreen != WorkshopScreen.DASHBOARD) {
         when (currentScreen) {
-            WorkshopScreen.ORDER_LIST, WorkshopScreen.MANUAL_ORDER, WorkshopScreen.SETTINGS ->
-                viewModel.setScreen(WorkshopScreen.DASHBOARD)
-            WorkshopScreen.ORDER_DETAIL ->
-                viewModel.setScreen(WorkshopScreen.ORDER_LIST)
-            else ->
-                viewModel.setScreen(WorkshopScreen.DASHBOARD)
+            WorkshopScreen.ORDER_LIST,
+            WorkshopScreen.COUPONS,
+            WorkshopScreen.CLIENTS,
+            WorkshopScreen.SETTINGS -> viewModel.setScreen(WorkshopScreen.DASHBOARD)
+            WorkshopScreen.CLIENT_PROFILE -> viewModel.setScreen(WorkshopScreen.CLIENTS)
+            WorkshopScreen.ORDER_DETAIL -> viewModel.setScreen(
+                if (previousScreen == WorkshopScreen.CLIENT_PROFILE) WorkshopScreen.CLIENT_PROFILE
+                else WorkshopScreen.ORDER_LIST
+            )
+            WorkshopScreen.MANUAL_ORDER -> {
+                viewModel.clearManualOrderPrefill()
+                viewModel.setScreen(
+                    if (previousScreen == WorkshopScreen.CLIENT_PROFILE) WorkshopScreen.CLIENT_PROFILE
+                    else WorkshopScreen.DASHBOARD
+                )
+            }
+            WorkshopScreen.DASHBOARD -> Unit
         }
     }
 
     when (currentScreen) {
         WorkshopScreen.DASHBOARD -> DashboardScreen(
             orders = orders,
-            couponsCount = couponsCount,
-            isLoading = isOrdersLoading,
+            couponsCount = coupons.size,
+            isLoading = ordersState is UiState.Loading,
             syncError = ordersError,
             userEmail = currentUserEmail,
             isAdmin = viewModel.isAdminUser,
             onNavigate = { viewModel.setScreen(it) },
             onFilterSelect = { viewModel.setStatusFilter(it) },
             onGenerateCouponCode = { viewModel.generateRandomCouponCode() },
-            onSaveCoupon = { code, title, discount, imagenUrl, fechaVencimiento ->
-                viewModel.saveCoupon(code, title, discount, imagenUrl, fechaVencimiento)
+            onSaveCoupon = { code, title, discount, imagenUrl, fechaVencimiento, description, activo ->
+                viewModel.saveCoupon(code, title, discount, imagenUrl, fechaVencimiento, description, activo)
             },
             onSignOut = performSignOut
         )
@@ -170,9 +203,71 @@ private fun WorkshopApp(
             statusFilter = statusFilter,
             onSearchChange = { viewModel.setSearchQuery(it) },
             onFilterChange = { viewModel.setStatusFilter(it) },
-            onSelectOrder = { viewModel.selectOrder(it) },
+            onSelectOrder = { viewModel.selectOrder(it, returnTo = WorkshopScreen.ORDER_LIST) },
+            onDeleteOrder = { viewModel.deleteOrder(it) },
             onNavigate = { viewModel.setScreen(it) }
         )
+        WorkshopScreen.COUPONS -> CouponsScreen(
+            coupons = coupons,
+            isLoading = couponsState is UiState.Loading,
+            syncError = couponsError,
+            onNavigate = { viewModel.setScreen(it) },
+            onGenerateCouponCode = { viewModel.generateRandomCouponCode() },
+            onCreateCoupon = { code, title, discount, imagenUrl, fechaVencimiento, description, activo ->
+                viewModel.saveCoupon(code, title, discount, imagenUrl, fechaVencimiento, description, activo)
+            },
+            onUpdateCoupon = { id, title, discount, imagenUrl, fechaVencimiento, description, activo ->
+                viewModel.updateCoupon(id, title, discount, imagenUrl, fechaVencimiento, description, activo)
+            },
+            onToggleActive = { id, active -> viewModel.toggleCouponActive(id, active) },
+            onDeleteCoupon = { viewModel.deleteCoupon(it) }
+        )
+        WorkshopScreen.CLIENTS -> ClientsScreen(
+            clients = clients,
+            orders = orders,
+            searchQuery = clientSearchQuery,
+            isLoading = clientsState is UiState.Loading,
+            syncError = clientsError,
+            onSearchChange = { viewModel.setClientSearchQuery(it) },
+            onSelectClient = { client, isRegistered ->
+                viewModel.selectClient(client, isRegistered)
+            },
+            onCreateClient = { name, phone, altPhone, email, notes ->
+                viewModel.saveClient(name, phone, altPhone, email, notes)
+            },
+            onUpdateClient = { id, name, phone, altPhone, email, notes ->
+                viewModel.updateClient(id, name, phone, altPhone, email, notes)
+            },
+            onDeleteClient = { viewModel.deleteClient(it) },
+            onNavigate = { viewModel.setScreen(it) }
+        )
+        WorkshopScreen.CLIENT_PROFILE -> {
+            selectedClient?.let { client ->
+                ClientProfileScreen(
+                    client = client,
+                    isRegistered = selectedClientRegistered,
+                    allOrders = orders,
+                    onBack = { viewModel.setScreen(WorkshopScreen.CLIENTS) },
+                    onCreateClient = { name, phone, altPhone, email, notes ->
+                        viewModel.saveClient(name, phone, altPhone, email, notes)
+                    },
+                    onUpdateClient = { id, name, phone, altPhone, email, notes ->
+                        viewModel.updateClient(id, name, phone, altPhone, email, notes)
+                    },
+                    onNewQuoteForClient = { target ->
+                        viewModel.openManualOrderForClient(
+                            name = target.name,
+                            phone = target.phone,
+                            clientId = if (selectedClientRegistered) target.id else ""
+                        )
+                    },
+                    onSelectOrder = { order ->
+                        viewModel.selectOrder(order, returnTo = WorkshopScreen.CLIENT_PROFILE)
+                    },
+                    onDeleteOrder = { viewModel.deleteOrder(it) }
+                )
+            } ?: viewModel.setScreen(WorkshopScreen.CLIENTS)
+        }
         WorkshopScreen.ORDER_DETAIL -> {
             selectedOrder?.let { order ->
                 OrderDetailScreen(
@@ -182,29 +277,36 @@ private fun WorkshopApp(
                     onSave = { status, diag, quote, notes ->
                         viewModel.updateOrderStatusAndDetails(order.id, status, diag, quote, notes)
                     },
-                    onNavigate = { viewModel.setScreen(it) }
+                    onDelete = { viewModel.deleteOrder(it) },
+                    onBack = {
+                        viewModel.setScreen(
+                            if (previousScreen == WorkshopScreen.CLIENT_PROFILE) WorkshopScreen.CLIENT_PROFILE
+                            else WorkshopScreen.ORDER_LIST
+                        )
+                    }
                 )
-            } ?: DashboardScreen(
-                orders = orders,
-                couponsCount = couponsCount,
-                isLoading = isOrdersLoading,
-                syncError = ordersError,
-                userEmail = currentUserEmail,
-                isAdmin = viewModel.isAdminUser,
-                onNavigate = { viewModel.setScreen(it) },
-                onFilterSelect = { viewModel.setStatusFilter(it) },
-                onGenerateCouponCode = { viewModel.generateRandomCouponCode() },
-                onSaveCoupon = { code, title, discount, imagenUrl, fechaVencimiento ->
-                    viewModel.saveCoupon(code, title, discount, imagenUrl, fechaVencimiento)
-                },
-                onSignOut = performSignOut
-            )
+            } ?: viewModel.setScreen(WorkshopScreen.ORDER_LIST)
         }
         WorkshopScreen.MANUAL_ORDER -> ManualOrderScreen(
-            onSaveOrder = { name, phone, vehicle, cat, fault ->
-                viewModel.createManualOrder(name, phone, vehicle, cat, fault)
+            prefillName = manualOrderPrefill.name,
+            prefillPhone = manualOrderPrefill.phone,
+            prefillClientId = manualOrderPrefill.clientId,
+            onSaveOrder = { name, phone, vehicle, cat, fault, clientId ->
+                viewModel.createManualOrder(name, phone, vehicle, cat, fault, clientId)
             },
-            onNavigate = { viewModel.setScreen(it) }
+            onBack = {
+                viewModel.clearManualOrderPrefill()
+                viewModel.setScreen(
+                    if (previousScreen == WorkshopScreen.CLIENT_PROFILE) WorkshopScreen.CLIENT_PROFILE
+                    else WorkshopScreen.DASHBOARD
+                )
+            },
+            onSaved = {
+                viewModel.setScreen(
+                    if (previousScreen == WorkshopScreen.CLIENT_PROFILE) WorkshopScreen.CLIENT_PROFILE
+                    else WorkshopScreen.ORDER_LIST
+                )
+            }
         )
         WorkshopScreen.SETTINGS -> SettingsScreen(
             currentWhatsapp = workshopWhatsapp,

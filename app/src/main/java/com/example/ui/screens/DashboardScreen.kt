@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.ServiceOrder
 import com.example.ui.WorkshopScreen
+import com.example.ui.components.WorkshopBottomBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,7 +45,15 @@ fun DashboardScreen(
     onNavigate: (WorkshopScreen) -> Unit,
     onFilterSelect: (String) -> Unit,
     onGenerateCouponCode: () -> String,
-    onSaveCoupon: suspend (codigo: String, titulo: String, descuento: String, imagenUrl: String, fechaVencimiento: String) -> Unit,
+    onSaveCoupon: suspend (
+        codigo: String,
+        titulo: String,
+        descuento: String,
+        imagenUrl: String,
+        fechaVencimiento: String,
+        description: String,
+        activo: Boolean
+    ) -> Unit,
     onSignOut: () -> Unit
 ) {
     var showCouponDialog by remember { mutableStateOf(false) }
@@ -84,6 +93,12 @@ fun DashboardScreen(
                     containerColor = Color(0xFF111111),
                     titleContentColor = Color.White
                 )
+            )
+        },
+        bottomBar = {
+            WorkshopBottomBar(
+                currentScreen = WorkshopScreen.DASHBOARD,
+                onNavigate = onNavigate
             )
         },
         floatingActionButton = {
